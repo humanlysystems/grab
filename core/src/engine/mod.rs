@@ -8,6 +8,8 @@ pub mod doctor;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod fake;
+pub mod github;
+pub mod install;
 pub mod locate;
 pub mod update;
 pub mod version;

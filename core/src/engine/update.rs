@@ -1,7 +1,9 @@
-//! Updating yt-dlp (spec §11.3): which release asset fits this machine, the
-//! signed checksum list, and the OpenPGP signature check.
+//! Updating yt-dlp (spec §11.3): where releases come from, which asset fits
+//! this machine, the signed checksum list and the OpenPGP signature check.
+//! The install itself is in [`super::install`].
 
 use std::fmt::Write as _;
+use std::io;
 
 use pgp::composed::{Deserializable, DetachedSignature, SignedPublicKey};
 use sha2::{Digest, Sha256};
@@ -18,10 +20,62 @@ pub const SIGNATURE_ASSET: &str = "SHA2-256SUMS.sig";
 
 #[derive(Debug, Error)]
 pub enum UpdateError {
+    #[error("yt-dlp publishes no build for this system")]
+    NoBuild,
+    #[error("another update is running")]
+    Busy,
+    #[error("cannot reach the yt-dlp releases: {0}")]
+    Network(String),
+    #[error("release {tag} has no {asset}")]
+    MissingAsset { tag: String, asset: &'static str },
     #[error("the shipped yt-dlp key cannot be read: {0}")]
     PublicKey(String),
     #[error("the checksum list's signature is not valid: {0}")]
     Signature(String),
+    #[error("the signed checksum list does not name {0}")]
+    NotListed(&'static str),
+    #[error("the downloaded {0} does not match its signed checksum")]
+    HashMismatch(&'static str),
+    #[error("the new yt-dlp does not run: {0}")]
+    NewBinaryFails(String),
+    #[error("the new yt-dlp reports version {found}, expected {expected}")]
+    WrongVersion { expected: String, found: String },
+    #[error("cannot write the engine folder: {0}")]
+    Io(#[from] io::Error),
+}
+
+/// One published release: its tag and downloadable files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    pub tag: String,
+    pub assets: Vec<ReleaseAsset>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseAsset {
+    pub name: String,
+    pub url: String,
+}
+
+impl Release {
+    pub fn asset_url(&self, name: &'static str) -> Result<&str, UpdateError> {
+        self.assets
+            .iter()
+            .find(|asset| asset.name == name)
+            .map(|asset| asset.url.as_str())
+            // copy: cold error path
+            .ok_or_else(|| UpdateError::MissingAsset {
+                tag: self.tag.clone(),
+                asset: name,
+            })
+    }
+}
+
+/// Where releases come from: GitHub in grab, a local fake in tests.
+pub trait ReleaseSource {
+    /// The newest stable release.
+    fn latest(&self) -> Result<Release, UpdateError>;
+    fn download(&self, url: &str) -> Result<Vec<u8>, UpdateError>;
 }
 
 /// The standalone yt-dlp asset for an OS and CPU, as named in

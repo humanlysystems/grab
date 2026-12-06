@@ -173,7 +173,7 @@ impl fmt::Display for VersionShown<'_> {
     }
 }
 
-fn version_arguments(part: EnginePart) -> &'static [&'static str] {
+pub(super) fn version_arguments(part: EnginePart) -> &'static [&'static str] {
     match part {
         EnginePart::YtDlp => &["--ignore-config", "--version"],
         EnginePart::Ffmpeg | EnginePart::Ffprobe => &["-version"],
