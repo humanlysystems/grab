@@ -15,7 +15,7 @@ path = "src/main.rs"
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
 ctrlc = { version = "3", features = ["termination"] }
-grabbr = { path = "../core", version = "0.0.1" }
+grabbr = { path = "../core", version = "0.0.2" }
 terminal_size = "0.4"
 
 [dev-dependencies]
