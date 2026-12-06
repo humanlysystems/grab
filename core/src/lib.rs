@@ -14,3 +14,4 @@ pub mod error;
 pub mod exit;
 pub mod format;
 pub mod items;
+pub mod trim;
