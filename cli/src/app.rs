@@ -1,0 +1,348 @@
+//! Run phases 1–3 of spec §3.5: validate input, check the usage terms, then
+//! hand over to the engine.
+
+use std::fmt::Display;
+use std::fs;
+use std::io::{BufRead, Read as _, Write};
+use std::path::{Path, PathBuf};
+
+use grabbr::config::{ConfigSource, load_config};
+use grabbr::exit::ExitStatus;
+use grabbr::locations;
+use grabbr::settings::Settings;
+use grabbr::source::{
+    LinkLine, PositionalSource, Url, classify_positional, decode_link_bytes, parse_link_text,
+};
+use grabbr::terms::{self, TERMS_PROMPT, TERMS_REMINDER, TERMS_TEXT, TERMS_VERSION};
+
+use crate::args::Cli;
+
+/// Process streams and terminal facts, injected so tests can drive `run`.
+pub struct Io<'a> {
+    pub stdin: &'a mut dyn BufRead,
+    pub stdout: &'a mut dyn Write,
+    pub stderr: &'a mut dyn Write,
+    pub stdin_is_terminal: bool,
+    pub stderr_is_terminal: bool,
+}
+
+/// A run that ends early. `message` is printed as `grab: <message>`.
+#[derive(Debug)]
+struct Failure {
+    status: ExitStatus,
+    message: String,
+}
+
+fn usage_error(message: impl Display) -> Failure {
+    Failure {
+        status: ExitStatus::Usage,
+        message: message.to_string(),
+    }
+}
+
+/// Every source of the run, read and checked before any network access.
+#[derive(Debug, Default)]
+struct SourceList {
+    urls: Vec<Url>,
+    /// Link-file and stdin lines that are not URLs; each becomes an item
+    /// failing with `invalid_source` once items exist (plan 3).
+    invalid_lines: Vec<InvalidLine>,
+    uses_stdin: bool,
+}
+
+#[derive(Debug)]
+struct InvalidLine {
+    origin: String,
+    line_number: usize,
+    text: String,
+}
+
+impl SourceList {
+    fn is_empty(&self) -> bool {
+        self.urls.is_empty() && self.invalid_lines.is_empty()
+    }
+}
+
+pub fn run(cli: Cli, io: &mut Io<'_>) -> ExitStatus {
+    match run_phases(cli, io) {
+        Ok(status) => status,
+        Err(failure) => {
+            // Ignoring a failed write: there is nowhere left to report it.
+            let _ = writeln!(io.stderr, "grab: {}", failure.message);
+            failure.status
+        }
+    }
+}
+
+fn run_phases(cli: Cli, io: &mut Io<'_>) -> Result<ExitStatus, Failure> {
+    // Phase 1: arguments, config, sources. No network.
+    check_meta_flags(&cli)?;
+    if cli.version {
+        // DEFERRED(plan 2): append yt-dlp, ffmpeg and deno versions (spec §11.1).
+        writeln!(io.stdout, "grab {}", env!("CARGO_PKG_VERSION")).map_err(usage_error)?;
+        return Ok(ExitStatus::Success);
+    }
+    if cli.quiet && cli.verbose {
+        return Err(usage_error("--quiet and --verbose cannot be used together"));
+    }
+    let locations = locations::detect().map_err(usage_error)?;
+    let config_file: PathBuf = cli
+        .config
+        .clone()
+        .unwrap_or_else(|| locations.config_file.clone());
+    let config_source = match &cli.config {
+        Some(path) => ConfigSource::Explicit(path),
+        None => ConfigSource::Default(&locations.config_file),
+    };
+    let loaded = load_config(config_source, &locations.home).map_err(usage_error)?;
+    for warning in &loaded.warnings {
+        write_line(io.stderr, format_args!("warning: {warning}"));
+    }
+    let already_accepted = terms::is_accepted(loaded.values.terms_accepted_version);
+    let reminder_every_launch = loaded.values.usage_reminder_every_launch;
+    let settings =
+        Settings::resolve(cli.overrides(), loaded.values, &locations).map_err(usage_error)?;
+    let sources = read_sources(&cli.sources, io)?;
+
+    if cli.doctor || cli.update_engine {
+        // DEFERRED(plan 2): engine checks and yt-dlp update (spec §11).
+        return Err(engine_unavailable());
+    }
+    if sources.is_empty() && !cli.accept_terms {
+        return Err(usage_error("no sources given; see grab --help"));
+    }
+
+    // Phase 2: usage terms. No network.
+    let interactive = io.stdin_is_terminal && io.stderr_is_terminal && !sources.uses_stdin;
+    let terms_request = TermsRequest {
+        already_accepted,
+        accept_flag: cli.accept_terms,
+        dry_run: cli.dry_run,
+        interactive,
+        config_file: &config_file,
+    };
+    check_terms(&terms_request, io)?;
+    if already_accepted && reminder_every_launch && !cli.quiet {
+        write_line(io.stderr, format_args!("{TERMS_REMINDER}"));
+    }
+    if sources.is_empty() {
+        // `--accept-terms` given alone.
+        return Ok(ExitStatus::Success);
+    }
+
+    // Phase 3 onwards. DEFERRED(plan 2): engine preflight; plans 3–4 resolve
+    // and download using `settings` and `sources`.
+    let _ = (&settings, &sources.urls, &sources.invalid_lines);
+    Err(engine_unavailable())
+}
+
+fn engine_unavailable() -> Failure {
+    Failure {
+        status: ExitStatus::Engine,
+        message: "the download engine is not part of this build yet".to_owned(),
+    }
+}
+
+fn check_meta_flags(cli: &Cli) -> Result<(), Failure> {
+    let meta_count = [cli.doctor, cli.update_engine, cli.version]
+        .into_iter()
+        .filter(|given| *given)
+        .count();
+    if meta_count > 1 {
+        return Err(usage_error(
+            "choose one of --doctor, --update-engine, --help, --version",
+        ));
+    }
+    for (given, flag) in [
+        (cli.doctor, "--doctor"),
+        (cli.update_engine, "--update-engine"),
+    ] {
+        if given && (!cli.sources.is_empty() || cli.has_download_options()) {
+            return Err(usage_error(format_args!(
+                "{flag} cannot be used with sources or download options"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn read_sources(arguments: &[String], io: &mut Io<'_>) -> Result<SourceList, Failure> {
+    let mut sources = SourceList::default();
+    for argument in arguments {
+        match classify_positional(argument).map_err(usage_error)? {
+            PositionalSource::Urls(urls) => sources.urls.extend(urls),
+            PositionalSource::LinkFile(path) => {
+                let bytes = fs::read(&path).map_err(|error| {
+                    usage_error(format_args!("cannot read {}: {error}", path.display()))
+                })?;
+                let origin = path.display().to_string();
+                add_link_text(&mut sources, bytes, origin)?;
+            }
+            PositionalSource::Stdin => {
+                if sources.uses_stdin {
+                    return Err(usage_error("'-' may be given only once"));
+                }
+                if io.stdin_is_terminal {
+                    return Err(usage_error("stdin is a terminal; pipe links into grab -"));
+                }
+                sources.uses_stdin = true;
+                let mut bytes = Vec::new();
+                io.stdin
+                    .read_to_end(&mut bytes)
+                    .map_err(|error| usage_error(format_args!("cannot read stdin: {error}")))?;
+                add_link_text(&mut sources, bytes, "stdin".to_owned())?;
+            }
+        }
+    }
+    Ok(sources)
+}
+
+fn add_link_text(sources: &mut SourceList, bytes: Vec<u8>, origin: String) -> Result<(), Failure> {
+    let text = decode_link_bytes(bytes, &origin).map_err(usage_error)?;
+    for line in parse_link_text(&text) {
+        match line {
+            LinkLine::Url(url) => sources.urls.push(url),
+            LinkLine::Invalid { line_number, text } => sources.invalid_lines.push(InvalidLine {
+                origin: origin.clone(),
+                line_number,
+                text: text.to_owned(),
+            }),
+        }
+    }
+    Ok(())
+}
+
+struct TermsRequest<'a> {
+    already_accepted: bool,
+    accept_flag: bool,
+    dry_run: bool,
+    interactive: bool,
+    config_file: &'a Path,
+}
+
+/// Spec §9. During a dry run acceptance is not saved, because a dry run
+/// writes nothing (spec §8.3).
+fn check_terms(request: &TermsRequest<'_>, io: &mut Io<'_>) -> Result<(), Failure> {
+    if request.accept_flag {
+        save_acceptance(request)?;
+        write_line(
+            io.stderr,
+            format_args!("usage terms accepted (version {TERMS_VERSION})"),
+        );
+        return Ok(());
+    }
+    if request.already_accepted {
+        return Ok(());
+    }
+    if !request.interactive {
+        return Err(Failure {
+            status: ExitStatus::TermsNotAccepted,
+            message:
+                "usage terms not accepted. Run grab once in a terminal, or pass --accept-terms."
+                    .to_owned(),
+        });
+    }
+    write_line(io.stderr, format_args!("{TERMS_TEXT}"));
+    let _ = write!(io.stderr, "{TERMS_PROMPT}");
+    let _ = io.stderr.flush();
+    let mut answer = String::new();
+    // End of input reads as an empty answer, which is "no".
+    let _ = io.stdin.read_line(&mut answer);
+    if terms::is_yes(&answer) {
+        save_acceptance(request)
+    } else {
+        Err(Failure {
+            status: ExitStatus::TermsNotAccepted,
+            message: "usage terms not accepted.".to_owned(),
+        })
+    }
+}
+
+fn save_acceptance(request: &TermsRequest<'_>) -> Result<(), Failure> {
+    if request.dry_run {
+        return Ok(());
+    }
+    terms::record_acceptance(request.config_file).map_err(usage_error)
+}
+
+fn write_line(stderr: &mut dyn Write, text: std::fmt::Arguments<'_>) {
+    // A closed stderr must not turn into a different exit code.
+    let _ = writeln!(stderr, "{text}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn run_terms(request: &TermsRequest<'_>, input: &str) -> (Result<(), Failure>, String) {
+        let mut stdin = Cursor::new(input.as_bytes().to_vec());
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let mut io = Io {
+            stdin: &mut stdin,
+            stdout: &mut stdout,
+            stderr: &mut stderr,
+            stdin_is_terminal: true,
+            stderr_is_terminal: true,
+        };
+        let result = check_terms(request, &mut io);
+        (result, String::from_utf8(stderr).unwrap())
+    }
+
+    #[test]
+    fn interactive_yes_saves_acceptance() {
+        let directory = tempfile::tempdir().unwrap();
+        let config_file = directory.path().join("config.toml");
+        let request = TermsRequest {
+            already_accepted: false,
+            accept_flag: false,
+            dry_run: false,
+            interactive: true,
+            config_file: &config_file,
+        };
+        let (result, stderr) = run_terms(&request, "yes\n");
+        assert!(result.is_ok());
+        assert!(stderr.contains("Before you grab"));
+        assert!(stderr.contains("Continue? [y/N]"));
+        assert!(
+            fs::read_to_string(&config_file)
+                .unwrap()
+                .contains("terms_accepted_version = 1")
+        );
+    }
+
+    #[test]
+    fn interactive_no_or_eof_exits_4() {
+        let directory = tempfile::tempdir().unwrap();
+        let config_file = directory.path().join("config.toml");
+        let request = TermsRequest {
+            already_accepted: false,
+            accept_flag: false,
+            dry_run: false,
+            interactive: true,
+            config_file: &config_file,
+        };
+        for input in ["n\n", ""] {
+            let (result, _) = run_terms(&request, input);
+            assert_eq!(result.unwrap_err().status, ExitStatus::TermsNotAccepted);
+        }
+        assert!(!config_file.exists());
+    }
+
+    #[test]
+    fn dry_run_acceptance_is_not_saved() {
+        let directory = tempfile::tempdir().unwrap();
+        let config_file = directory.path().join("config.toml");
+        let request = TermsRequest {
+            already_accepted: false,
+            accept_flag: false,
+            dry_run: true,
+            interactive: true,
+            config_file: &config_file,
+        };
+        let (result, _) = run_terms(&request, "y\n");
+        assert!(result.is_ok());
+        assert!(!config_file.exists());
+    }
+}
