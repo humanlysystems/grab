@@ -1,5 +1,8 @@
 .*
 !.gitignore
+!.github/
 target/
 media/
 Thumbs.db
+desktop/gen/
+desktop/engine/

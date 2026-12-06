@@ -1,0 +1,134 @@
+# Builds the desktop app for each platform with the engine (yt-dlp, ffmpeg,
+# ffprobe, deno) inside it, and attaches the installers to a draft release.
+# Runs on tags like `desktop-v0.1.0`; the release stays a draft until it is
+# published by hand.
+
+name: desktop release
+
+on:
+  push:
+    tags: ["desktop-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            target: aarch64-apple-darwin
+            ytdlp: yt-dlp_macos
+            ffmpeg: macos/arm64
+          - os: macos-13
+            target: x86_64-apple-darwin
+            ytdlp: yt-dlp_macos
+            ffmpeg: macos/amd64
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ytdlp: yt-dlp.exe
+            ffmpeg: win64
+            exe: .exe
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            ytdlp: yt-dlp_linux
+            ffmpeg: linux64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      ENGINE: desktop/engine
+      EXE: ${{ matrix.exe }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      # yt-dlp: the official release binary, checked against the release's own
+      # SHA2-256SUMS file.
+      - name: Fetch yt-dlp
+        run: |
+          mkdir -p "$ENGINE" work
+          base=https://github.com/yt-dlp/yt-dlp/releases/latest/download
+          curl -fsSL -o "work/${{ matrix.ytdlp }}" "$base/${{ matrix.ytdlp }}"
+          curl -fsSL -o work/SHA2-256SUMS "$base/SHA2-256SUMS"
+          (cd work && grep " ${{ matrix.ytdlp }}\$" SHA2-256SUMS | sha256sum -c -)
+          cp "work/${{ matrix.ytdlp }}" "$ENGINE/yt-dlp$EXE"
+
+      # deno: official release archive, checked against its .sha256sum file.
+      - name: Fetch deno
+        run: |
+          base=https://github.com/denoland/deno/releases/latest/download
+          archive=deno-${{ matrix.target }}.zip
+          curl -fsSL -o "work/$archive" "$base/$archive"
+          curl -fsSL -o "work/$archive.sha256sum" "$base/$archive.sha256sum"
+          expected=$(grep -oiE '[0-9a-f]{64}' "work/$archive.sha256sum" | head -1)
+          echo "$expected  work/$archive" | sha256sum -c -
+          unzip -o -q "work/$archive" -d work/deno
+          cp "work/deno/deno$EXE" "$ENGINE/deno$EXE"
+
+      # ffmpeg and ffprobe: static builds. Windows and Linux use the BtbN
+      # builds (checksums published with the release); macOS uses the
+      # martin-riedl.de builds, which ship a .sha256 next to each archive.
+      - name: Fetch ffmpeg (Windows, Linux)
+        if: runner.os != 'macOS'
+        run: |
+          base=https://github.com/BtbN/FFmpeg-Builds/releases/download/latest
+          name=ffmpeg-master-latest-${{ matrix.ffmpeg }}-gpl
+          ext=$([ "$RUNNER_OS" = Windows ] && echo zip || echo tar.xz)
+          curl -fsSL -o "work/$name.$ext" "$base/$name.$ext"
+          curl -fsSL -o work/checksums.sha256 "$base/checksums.sha256"
+          (cd work && grep " $name.$ext\$" checksums.sha256 | sha256sum -c -)
+          if [ "$ext" = zip ]; then unzip -o -q "work/$name.$ext" -d work; else tar -xJf "work/$name.$ext" -C work; fi
+          cp "work/$name/bin/ffmpeg$EXE" "work/$name/bin/ffprobe$EXE" "$ENGINE/"
+
+      - name: Fetch ffmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          base=https://ffmpeg.martin-riedl.de/redirect/latest/${{ matrix.ffmpeg }}/release
+          for part in ffmpeg ffprobe; do
+            curl -fsSL -o "work/$part.zip" "$base/$part.zip"
+            curl -fsSL -o "work/$part.zip.sha256" "$base/$part.zip.sha256"
+            expected=$(grep -oiE '[0-9a-f]{64}' "work/$part.zip.sha256" | head -1)
+            echo "$expected  work/$part.zip" | shasum -a 256 -c -
+            unzip -o -q "work/$part.zip" -d "$ENGINE"
+          done
+
+      - name: Mark engine executable
+        if: runner.os != 'Windows'
+        run: chmod +x "$ENGINE"/*
+
+      - name: Check engine runs
+        run: |
+          "$ENGINE/yt-dlp$EXE" --version
+          "$ENGINE/ffmpeg$EXE" -version | head -1
+          "$ENGINE/deno$EXE" --version | head -1
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Build
+        working-directory: desktop
+        run: cargo tauri build --target ${{ matrix.target }} --config tauri.release.conf.json
+
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=${GITHUB_REF_NAME}
+          # Every matrix job tries to create the draft; only the first succeeds.
+          gh release create "$tag" --draft --title "grab desktop ${tag#desktop-v}" --notes "" || true
+          bundle=target/${{ matrix.target }}/release/bundle
+          find "$bundle" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.msi' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+            -exec gh release upload "$tag" {} --clobber \;
