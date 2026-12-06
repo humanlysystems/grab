@@ -11,6 +11,7 @@
 //! Downloading is added in later releases.
 
 pub mod config;
+pub mod engine;
 pub mod error;
 pub mod exit;
 pub mod format;
