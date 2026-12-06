@@ -1,0 +1,236 @@
+//! End-to-end checks of phases 1–3 (spec §3.5) through the real binary.
+//! Every test points HOME at a temporary directory so the user's real
+//! config is never read or written.
+
+use std::fs;
+use std::path::Path;
+
+use assert_cmd::Command;
+use predicates::prelude::*;
+use tempfile::TempDir;
+
+fn grab(home: &Path) -> Command {
+    let mut command = Command::cargo_bin("grab").expect("binary is built");
+    command
+        .env("HOME", home)
+        .env_remove("XDG_CONFIG_HOME")
+        .env_remove("XDG_DATA_HOME")
+        .env_remove("XDG_VIDEOS_DIR")
+        .env_remove("XDG_MUSIC_DIR")
+        .env_remove("NO_COLOR");
+    command
+}
+
+/// A home directory and an explicit config file inside it.
+fn home_with_config(contents: &str) -> (TempDir, std::path::PathBuf) {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    fs::write(&config, contents).unwrap();
+    (home, config)
+}
+
+const URL: &str = "https://www.youtube.com/watch?v=aQ7f-k2Lw0c";
+
+#[test]
+fn version_prints_and_exits_0() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path())
+        .arg("--version")
+        .assert()
+        .code(0)
+        .stdout(predicate::str::starts_with("grab 0.0.1"));
+}
+
+#[test]
+fn no_sources_is_a_usage_error() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path())
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("no sources given"));
+}
+
+#[test]
+fn unknown_argument_is_a_usage_error() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path())
+        .arg("not-a-url-or-file")
+        .assert()
+        .code(2)
+        .stderr("grab: not a URL or a readable file: not-a-url-or-file\n");
+}
+
+#[test]
+fn quality_with_mp3_is_a_usage_error() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path())
+        .args(["-x", "-q", "720", URL])
+        .assert()
+        .code(2)
+        .stderr("grab: --quality applies to mp4; use --bitrate for mp3\n");
+}
+
+#[test]
+fn quiet_with_verbose_is_a_usage_error() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path())
+        .args(["--quiet", "-v", URL])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains(
+            "--quiet and --verbose cannot be used together",
+        ));
+}
+
+#[test]
+fn doctor_with_sources_is_a_usage_error() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path())
+        .args(["--doctor", URL])
+        .assert()
+        .code(2)
+        .stderr("grab: --doctor cannot be used with sources or download options\n");
+}
+
+#[test]
+fn two_meta_flags_are_a_usage_error() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path())
+        .args(["--doctor", "--version"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("choose one of"));
+}
+
+#[test]
+fn missing_explicit_config_is_a_usage_error() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path())
+        .args(["--config", "nope.toml", URL])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("config file not found"));
+}
+
+#[test]
+fn invalid_config_value_is_a_usage_error() {
+    let (home, config) = home_with_config("jobs = 12\n");
+    grab(home.path())
+        .arg("--config")
+        .arg(&config)
+        .arg(URL)
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("config key 'jobs'"));
+}
+
+#[test]
+fn link_file_with_invalid_utf8_is_a_usage_error() {
+    let home = tempfile::tempdir().unwrap();
+    let links = home.path().join("links.txt");
+    fs::write(&links, [0xff, 0xfe, b'\n']).unwrap();
+    grab(home.path())
+        .arg(&links)
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("is not valid UTF-8"));
+}
+
+#[test]
+fn terms_not_accepted_without_terminal_exits_4() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path()).arg(URL).assert().code(4).stderr(
+        "grab: usage terms not accepted. Run grab once in a terminal, or pass --accept-terms.\n",
+    );
+}
+
+#[test]
+fn piped_stdin_counts_as_not_interactive() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path())
+        .arg("-")
+        .write_stdin(format!("{URL}\n"))
+        .assert()
+        .code(4);
+}
+
+#[test]
+fn accept_terms_alone_records_acceptance_and_exits_0() {
+    let (home, config) = home_with_config("# mine\nformat = \"mp3\"\n");
+    grab(home.path())
+        .arg("--config")
+        .arg(&config)
+        .arg("--accept-terms")
+        .assert()
+        .code(0)
+        .stderr("usage terms accepted (version 1)\n");
+    let text = fs::read_to_string(&config).unwrap();
+    assert!(text.contains("# mine") && text.contains("terms_accepted_version = 1"));
+}
+
+#[test]
+fn default_config_location_is_used_without_flag() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path()).arg("--accept-terms").assert().code(0);
+    // A second run finds the acceptance in the default location.
+    grab(home.path())
+        .arg(URL)
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("download engine"));
+}
+
+#[test]
+fn dry_run_does_not_save_acceptance() {
+    let (home, config) = home_with_config("");
+    grab(home.path())
+        .arg("--config")
+        .arg(&config)
+        .args(["--dry-run", "--accept-terms", URL])
+        .assert()
+        .code(3);
+    assert_eq!(fs::read_to_string(&config).unwrap(), "");
+}
+
+#[test]
+fn accepted_run_reaches_engine_phase() {
+    let (home, config) = home_with_config("terms_accepted_version = 1\n");
+    grab(home.path())
+        .arg("--config")
+        .arg(&config)
+        .arg(URL)
+        .assert()
+        .code(3)
+        .stderr("grab: the download engine is not part of this build yet\n");
+}
+
+#[test]
+fn reminder_printed_unless_quiet() {
+    let (home, config) =
+        home_with_config("terms_accepted_version = 1\nusage_reminder_every_launch = true\n");
+    grab(home.path())
+        .arg("--config")
+        .arg(&config)
+        .arg(URL)
+        .assert()
+        .stderr(predicate::str::contains("reminder: only download content"));
+    grab(home.path())
+        .arg("--config")
+        .arg(&config)
+        .args(["--quiet", URL])
+        .assert()
+        .stderr(predicate::str::contains("reminder").not());
+}
+
+#[test]
+fn unknown_config_key_warns() {
+    let (home, config) = home_with_config("terms_accepted_version = 1\ntheme = \"dark\"\n");
+    grab(home.path())
+        .arg("--config")
+        .arg(&config)
+        .arg(URL)
+        .assert()
+        .stderr(predicate::str::contains(
+            "warning: unknown config key 'theme' ignored",
+        ));
+}
