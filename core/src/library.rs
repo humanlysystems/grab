@@ -45,6 +45,15 @@ pub struct LibraryEntry {
     /// RFC 3339 time the entry was recorded.
     #[serde(default)]
     pub added: String,
+    /// Length of the saved file in whole seconds (after trimming), for
+    /// display; `None` when the site does not report it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_s: Option<u64>,
+    /// Frame size of the saved video, for display; `None` for audio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
 }
 
 impl LibraryEntry {
@@ -211,6 +220,9 @@ mod tests {
             uploader: None,
             bytes: 1,
             added: String::new(),
+            duration_s: None,
+            width: None,
+            height: None,
         }
     }
 

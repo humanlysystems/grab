@@ -117,6 +117,10 @@ pub fn run_item(context: &ItemContext<'_>, job: &ItemJob) -> ItemOutcome {
 fn library_entry(context: &ItemContext<'_>, job: &ItemJob, bytes: u64) -> LibraryEntry {
     let recipe = context.recipe;
     let info = &job.item.info;
+    let video = job
+        .video_stream
+        .as_deref()
+        .and_then(|id| info.streams.iter().find(|stream| stream.id == id));
     // copy: the entry is written once per finished item
     LibraryEntry {
         platform: info.platform().as_str().to_owned(),
@@ -133,6 +137,19 @@ fn library_entry(context: &ItemContext<'_>, job: &ItemJob, bytes: u64) -> Librar
         uploader: info.uploader.clone(),
         bytes,
         added: rfc3339_millis(SystemTime::now()),
+        duration_s: saved_duration(info.duration_s, job.trim).map(|seconds| seconds.round() as u64),
+        width: video.and_then(|stream| stream.width),
+        height: video.and_then(|stream| stream.height),
+    }
+}
+
+/// Length after trimming: the trim end (or the item's end) minus its start.
+fn saved_duration(duration_s: Option<f64>, trim: Option<Bounds>) -> Option<f64> {
+    match trim {
+        None => duration_s,
+        Some(Bounds { start_s, end_s }) => {
+            Some(end_s.or(duration_s)? - start_s).filter(|length| *length >= 0.0)
+        }
     }
 }
 
@@ -489,4 +506,26 @@ fn make_mp3(
         start_s: bounds.start_s,
         end_s: bounds.end_s.unwrap_or(duration),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_duration_follows_the_trim() {
+        assert_eq!(saved_duration(Some(300.0), None), Some(300.0));
+        let middle = Bounds {
+            start_s: 60.0,
+            end_s: Some(90.0),
+        };
+        assert_eq!(saved_duration(Some(300.0), Some(middle)), Some(30.0));
+        let to_end = Bounds {
+            start_s: 100.0,
+            end_s: None,
+        };
+        assert_eq!(saved_duration(Some(300.0), Some(to_end)), Some(200.0));
+        assert_eq!(saved_duration(None, Some(to_end)), None);
+        assert_eq!(saved_duration(None, None), None);
+    }
 }
