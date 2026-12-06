@@ -107,10 +107,14 @@ jobs:
       - name: Fetch ffmpeg (macOS)
         if: runner.os == 'macOS'
         run: |
-          base=https://ffmpeg.martin-riedl.de/redirect/latest/${{ matrix.ffmpeg }}/release
+          # The `latest` redirect covers the zips only; the .sha256 sits next to
+          # the zip in the dated build folder the redirect points at.
+          latest=https://ffmpeg.martin-riedl.de/redirect/latest/${{ matrix.ffmpeg }}/release
           for part in ffmpeg ffprobe; do
-            curl -fsSL -o "work/$part.zip" "$base/$part.zip"
-            curl -fsSL -o "work/$part.zip.sha256" "$base/$part.zip.sha256"
+            url=$(curl -fsS -o /dev/null -w '%{redirect_url}' "$latest/$part.zip")
+            test -n "$url"
+            curl -fsSL --retry 3 -o "work/$part.zip" "$url"
+            curl -fsSL --retry 3 -o "work/$part.zip.sha256" "$url.sha256"
             expected=$(grep -oiE '[0-9a-f]{64}' "work/$part.zip.sha256" | head -1)
             echo "$expected  work/$part.zip" | shasum -a 256 -c -
             unzip -o -q "work/$part.zip" -d "$ENGINE"
