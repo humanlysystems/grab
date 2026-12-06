@@ -15,5 +15,6 @@ pub mod exit;
 pub mod format;
 pub mod items;
 pub mod run_control;
+pub mod source;
 pub mod subs;
 pub mod trim;
