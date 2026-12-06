@@ -1,5 +1,22 @@
 [package]
 name = "grab"
 version = "0.0.1"
-edition = "2024"
+description = "grab: download videos and audio as MP4 or MP3"
 publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "grab"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+grabbr = { path = "../core", version = "0.0.1" }
+
+[dev-dependencies]
+assert_cmd = "2"
+predicates = "3"
+tempfile = "3"
