@@ -2,7 +2,7 @@
 
 use std::fmt::Display;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -231,6 +231,64 @@ fn expand_config_path(text: &str, config_directory: &Path, home: &Path) -> PathB
     }
 }
 
+/// One key change: `Some` sets the value, `None` removes the key so its
+/// default applies again.
+pub type ConfigChange<'a> = (&'a str, Option<toml_edit::Item>);
+
+#[derive(Debug, Error)]
+#[error("cannot save config file {}: {reason}", path.display())]
+pub struct ConfigWriteError {
+    pub path: PathBuf,
+    pub reason: String,
+}
+
+/// Applies `changes` to the config file, keeping every other key and comment
+/// (`toml_edit` preserves formatting). `check` sees the new text first and
+/// can refuse it; then nothing is written. The file is replaced atomically
+/// through a temporary file in the same directory, so the CLI and the
+/// desktop app never read a half-written config.
+pub fn write_values(
+    config_file: &Path,
+    changes: &[ConfigChange<'_>],
+    check: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<(), ConfigWriteError> {
+    let fail = |reason: String| ConfigWriteError {
+        path: config_file.to_path_buf(),
+        reason,
+    };
+    let existing = match fs::read_to_string(config_file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(fail(error.to_string())),
+    };
+    let mut document: toml_edit::DocumentMut = existing
+        .parse()
+        .map_err(|error: toml_edit::TomlError| fail(error.to_string()))?;
+    for (key, value) in changes {
+        match value {
+            Some(value) => document[key] = value.clone(),
+            None => drop(document.remove(key)),
+        }
+    }
+    let text = document.to_string();
+    check(&text).map_err(fail)?;
+
+    let directory = match config_file.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    fs::create_dir_all(directory).map_err(|error| fail(error.to_string()))?;
+    let mut temporary =
+        tempfile::NamedTempFile::new_in(directory).map_err(|error| fail(error.to_string()))?;
+    temporary
+        .write_all(text.as_bytes())
+        .map_err(|error| fail(error.to_string()))?;
+    temporary
+        .persist(config_file)
+        .map_err(|error| fail(error.error.to_string()))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -348,5 +406,29 @@ mod tests {
             load_config(ConfigSource::Explicit(&missing), home),
             Err(ConfigError::Missing(_))
         ));
+    }
+
+    #[test]
+    fn writing_keeps_comments_and_removes_keys() {
+        let directory = tempfile::tempdir().unwrap();
+        let config_file = directory.path().join("config.toml");
+        fs::write(&config_file, "# mine\nformat = \"mp3\" # keep\njobs = 2\n").unwrap();
+        let changes = [("bitrate", Some(toml_edit::value(192))), ("jobs", None)];
+        write_values(&config_file, &changes, |_| Ok(())).unwrap();
+        assert_eq!(
+            fs::read_to_string(&config_file).unwrap(),
+            "# mine\nformat = \"mp3\" # keep\nbitrate = 192\n"
+        );
+    }
+
+    #[test]
+    fn a_refused_change_writes_nothing() {
+        let directory = tempfile::tempdir().unwrap();
+        let config_file = directory.path().join("config.toml");
+        let changes = [("jobs", Some(toml_edit::value(99)))];
+        let error =
+            write_values(&config_file, &changes, |_| Err("jobs too high".into())).unwrap_err();
+        assert!(error.to_string().contains("jobs too high"));
+        assert!(!config_file.exists());
     }
 }

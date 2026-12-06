@@ -1,11 +1,10 @@
 //! Usage terms text and the acceptance record (spec §9).
 
-use std::fs;
-use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use thiserror::Error;
-use toml_edit::DocumentMut;
+
+use crate::config::write_values;
 
 /// Bump when the terms text changes in a way users must accept again.
 pub const TERMS_VERSION: u32 = 1;
@@ -46,42 +45,23 @@ pub struct TermsSaveError {
 }
 
 /// Writes `terms_accepted_version` into the config file, keeping every other
-/// key and comment (`toml_edit` preserves formatting). The file is replaced
-/// atomically through a temporary file in the same directory, so the
-/// desktop app never reads a half-written config.
+/// key and comment. The rest of the file is not checked: acceptance must be
+/// recordable even next to a value the user still has to fix.
 pub fn record_acceptance(config_file: &Path) -> Result<(), TermsSaveError> {
-    let fail = |reason: String| TermsSaveError {
-        path: config_file.to_path_buf(),
-        reason,
-    };
-    let existing = match fs::read_to_string(config_file) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(fail(error.to_string())),
-    };
-    let mut document: DocumentMut = existing
-        .parse()
-        .map_err(|error: toml_edit::TomlError| fail(error.to_string()))?;
-    document["terms_accepted_version"] = toml_edit::value(i64::from(TERMS_VERSION));
-
-    let directory = match config_file.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent,
-        _ => Path::new("."),
-    };
-    fs::create_dir_all(directory).map_err(|error| fail(error.to_string()))?;
-    let mut temporary =
-        tempfile::NamedTempFile::new_in(directory).map_err(|error| fail(error.to_string()))?;
-    temporary
-        .write_all(document.to_string().as_bytes())
-        .map_err(|error| fail(error.to_string()))?;
-    temporary
-        .persist(config_file)
-        .map_err(|error| fail(error.error.to_string()))?;
-    Ok(())
+    let change = (
+        "terms_accepted_version",
+        Some(toml_edit::value(i64::from(TERMS_VERSION))),
+    );
+    write_values(config_file, &[change], |_| Ok(())).map_err(|error| TermsSaveError {
+        path: error.path,
+        reason: error.reason,
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[test]
