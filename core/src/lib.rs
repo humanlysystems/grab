@@ -21,4 +21,5 @@ pub mod settings;
 pub mod source;
 pub mod subs;
 pub mod template;
+pub mod terms;
 pub mod trim;
