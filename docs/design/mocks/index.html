@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>grab — desktop UI mocks</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Nunito+Sans:opsz,wght@6..12,400;6..12,500;6..12,600;6..12,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0E131B;           /* sampled from logo */
+    --ink-2:#2A313C;
+    --muted:#6B7380;
+    --line:#E3DED3;
+    --paper:#F5F2EB;
+    --card:#FFFFFF;
+    --sunk:#EDE9E0;
+    --accent:#FF5A1F;        /* single signal color: "grabbing" */
+    --accent-soft:#FFE6DB;
+    --ok:#1F9D63;
+    --warn:#C98A00;
+    --err:#D23B3B;
+    --r:14px;
+    --display:"Nunito",ui-rounded,system-ui,sans-serif;
+    --body:"Nunito Sans",system-ui,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#D9D4C9;font-family:var(--body);color:var(--ink);-webkit-font-smoothing:antialiased;padding:64px 0 120px}
+  .sheet{width:1180px;margin:0 auto}
+  header.doc{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:56px}
+  header.doc img{height:54px;mix-blend-mode:multiply}
+  header.doc p{font-size:14px;color:var(--ink-2);max-width:520px;line-height:1.5}
+  .label{display:flex;gap:14px;align-items:baseline;margin:0 0 16px 4px}
+  .label b{font-family:var(--mono);font-size:12px;color:var(--accent);font-weight:500}
+  .label h2{font-family:var(--display);font-weight:800;font-size:22px}
+  .label span{font-size:13px;color:var(--ink-2)}
+  section{margin-bottom:80px}
+
+  /* ---------- window chrome ---------- */
+  .win{width:1180px;height:740px;background:var(--paper);border-radius:12px;overflow:hidden;display:flex;
+       box-shadow:0 0 0 1px rgba(14,19,27,.12),0 30px 60px -20px rgba(14,19,27,.35),0 8px 18px -8px rgba(14,19,27,.2);position:relative}
+  .lights{position:absolute;top:16px;left:16px;display:flex;gap:8px;z-index:3}
+  .lights i{width:12px;height:12px;border-radius:50%;background:#FF5F57;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15)}
+  .lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
+
+  /* ---------- sidebar ---------- */
+  .side{width:220px;flex:none;background:var(--sunk);border-right:1px solid var(--line);padding:56px 14px 16px;display:flex;flex-direction:column}
+  .side .brand{height:30px;margin:0 10px 28px;mix-blend-mode:multiply;align-self:flex-start}
+  .nav a{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:10px;font-weight:600;font-size:14px;color:var(--ink-2);text-decoration:none;margin-bottom:2px}
+  .nav a svg{width:18px;height:18px;flex:none}
+  .nav a.on{background:var(--ink);color:#fff}
+  .nav a .n{margin-left:auto;font-family:var(--mono);font-size:11px;background:var(--accent);color:#fff;border-radius:20px;padding:1px 7px}
+  .nav a.on .n{background:var(--accent)}
+  .side .foot{margin-top:auto;font-size:12px;color:var(--muted);padding:0 10px;line-height:1.7}
+  .side .foot .bar{height:5px;background:#D8D2C5;border-radius:4px;margin:6px 0 4px;overflow:hidden}
+  .side .foot .bar i{display:block;height:100%;width:62%;background:var(--ink)}
+  .side .foot code{font-family:var(--mono);font-size:11px}
+
+  main{flex:1;padding:44px 40px 32px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+  h1{font-family:var(--display);font-weight:900;font-size:30px;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:14px;margin-top:4px}
+  .row{display:flex;gap:12px;align-items:center}
+
+  /* ---------- URL bar ---------- */
+  .url{margin-top:22px;display:flex;align-items:center;gap:12px;background:var(--card);border:2px solid var(--ink);border-radius:16px;padding:8px 8px 8px 18px;box-shadow:0 4px 0 var(--ink)}
+  .url svg{width:20px;height:20px;flex:none;color:var(--muted)}
+  .url input{flex:1;border:0;outline:0;font-family:var(--mono);font-size:14px;background:transparent;color:var(--ink);min-width:0}
+  .url input::placeholder{color:#9AA0A8}
+  .kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:2px 6px;color:var(--muted);background:var(--paper)}
+  .btn{font-family:var(--display);font-weight:800;font-size:15px;border:0;border-radius:12px;padding:11px 18px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;white-space:nowrap}
+  .btn svg{width:18px;height:18px}
+  .btn.ink{background:var(--ink);color:#fff}
+  .btn.go{background:var(--accent);color:#fff;font-size:17px;padding:14px 26px;box-shadow:0 4px 0 #C23E0C}
+  .btn.ghost{background:transparent;color:var(--ink-2);border:1px solid var(--line)}
+  .btn.sm{font-size:13px;padding:7px 12px;border-radius:9px}
+
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:30px;background:var(--sunk);color:var(--ink-2)}
+  .chip .dot{width:7px;height:7px;border-radius:50%}
+  .yt .dot{background:#E33}.tt .dot{background:#18C5C5}.ig .dot{background:#D6357C}.vm .dot{background:#1AB7EA}.x .dot{background:#111}.sc .dot{background:#F70}
+
+  /* ---------- detected media ---------- */
+  .detect{margin-top:26px;display:grid;grid-template-columns:1fr 360px;gap:26px;flex:1;min-height:0}
+  .media{background:var(--card);border-radius:var(--r);border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column}
+  .thumb{position:relative;aspect-ratio:16/9;background:var(--g,linear-gradient(135deg,#2E3A59,#8C4B6E 55%,#F0A35E));overflow:hidden}
+  .thumb::after{content:"";position:absolute;inset:0;background:
+     radial-gradient(circle at 70% 35%,rgba(255,255,255,.35) 0 9%,transparent 10%),
+     radial-gradient(ellipse at 30% 110%,rgba(0,0,0,.35),transparent 60%)}
+  .thumb .dur{position:absolute;right:10px;bottom:10px;background:rgba(14,19,27,.85);color:#fff;font-family:var(--mono);font-size:12px;padding:3px 7px;border-radius:6px;z-index:2}
+  .thumb .trim{position:absolute;left:0;right:0;bottom:0;height:6px;background:rgba(255,255,255,.25);z-index:2}
+  .thumb .trim i{position:absolute;left:18%;right:34%;top:0;bottom:0;background:var(--accent)}
+  .meta{padding:18px 20px 20px}
+  .meta h3{font-family:var(--display);font-weight:800;font-size:19px;line-height:1.25}
+  .meta .by{font-size:13px;color:var(--muted);margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .meta .by .sep{width:3px;height:3px;border-radius:50%;background:#B9BEC5}
+
+  .panel{display:flex;flex-direction:column;gap:18px}
+  .field label{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+  .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--sunk);padding:4px;border-radius:13px;gap:4px}
+  .seg div{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border-radius:10px;font-family:var(--display);font-weight:800;font-size:15px;color:var(--ink-2)}
+  .seg div svg{width:18px;height:18px}
+  .seg div small{font-family:var(--mono);font-weight:400;font-size:11px;color:var(--muted)}
+  .seg .on{background:var(--card);color:var(--ink);box-shadow:0 1px 0 rgba(0,0,0,.06),0 0 0 1.5px var(--ink)}
+  .pills{display:flex;flex-wrap:wrap;gap:6px}
+  .pills span{font-family:var(--mono);font-size:12px;padding:7px 11px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink-2)}
+  .pills span.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .pills span.dim{opacity:.4}
+  .pills span em{font-style:normal;color:var(--accent);margin-left:4px}
+  .dest{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-family:var(--mono);font-size:12px}
+  .dest svg{width:16px;height:16px;color:var(--muted)}
+  .dest .ch{margin-left:auto;font-family:var(--body);font-weight:700;color:var(--accent);font-size:12px}
+  .toggles{display:flex;flex-direction:column;gap:10px}
+  .tg{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600;color:var(--ink-2)}
+  .sw{width:34px;height:20px;border-radius:20px;background:#CFC9BC;position:relative;flex:none}
+  .sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+  .sw.on{background:var(--ink)}.sw.on::after{left:16px}
+  .panel .go{margin-top:auto;justify-content:center;width:100%}
+  .est{text-align:center;font-size:12px;color:var(--muted);font-family:var(--mono);margin-top:-8px}
+
+  /* ---------- queue ---------- */
+  .tabs{display:flex;gap:4px;margin-top:22px;border-bottom:1px solid var(--line)}
+  .tabs span{padding:10px 14px;font-weight:700;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tabs span.on{color:var(--ink);border-color:var(--ink)}
+  .tabs span b{font-family:var(--mono);font-weight:500;font-size:11px;margin-left:6px;color:var(--muted)}
+  .list{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+  .item{display:grid;grid-template-columns:112px minmax(0,1fr) 290px 80px;gap:18px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:9px 16px 9px 10px}
+  .item > *{min-width:0}  /* let long titles ellipsize instead of pushing actions out */
+  .item .thumb{border-radius:9px;aspect-ratio:16/9}
+  .item .thumb.sq{aspect-ratio:16/9}
+  .item h4{font-family:var(--display);font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item .by{font-size:12px;color:var(--muted);margin-top:5px;display:flex;gap:8px;align-items:center}
+  .fmt{font-family:var(--mono);font-size:10.5px;font-weight:500;padding:2px 6px;border-radius:5px;background:var(--ink);color:#fff}
+  .fmt.a{background:var(--accent)}
+  .prog .t{display:flex;justify-content:space-between;white-space:nowrap;gap:10px;font-family:var(--mono);font-size:11.5px;color:var(--ink-2);margin-bottom:7px}
+  .prog .t .s{color:var(--muted)}
+  .track{height:8px;border-radius:8px;background:var(--sunk);overflow:hidden;position:relative}
+  .track i{position:absolute;left:0;top:0;bottom:0;border-radius:8px;background:var(--ink)}
+  .track.conv i{background:repeating-linear-gradient(-45deg,var(--accent) 0 8px,#FF7A47 8px 16px)}
+  .track.done i{background:var(--ok)}
+  .track.err i{background:var(--err)}
+  .acts{display:flex;gap:6px;justify-content:flex-end}
+  .ib{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;border:1px solid var(--line);background:var(--paper);color:var(--ink-2)}
+  .ib svg{width:16px;height:16px}
+  .ib.p{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .state{font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
+  .state.ok{color:var(--ok)}.state.err{color:var(--err)}.state.q{color:var(--muted)}
+  .qfoot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--ink-2)}
+  .qfoot .mono{font-family:var(--mono);font-size:12px}
+
+  /* ---------- library ---------- */
+  .toolbar{display:flex;align-items:center;gap:10px;margin-top:22px}
+  .search{flex:1;display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:9px 12px;font-size:13px;color:#9AA0A8}
+  .search svg{width:16px;height:16px}
+  .segsm{display:flex;background:var(--sunk);border-radius:10px;padding:3px}
+  .segsm span{padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;color:var(--ink-2)}
+  .segsm span.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .grid{margin-top:18px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .tile{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;position:relative}
+  .tile .thumb .fmt{position:absolute;left:10px;top:10px;z-index:2}
+  .tile .tm{padding:11px 13px 13px}
+  .tile h5{font-family:var(--display);font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile .tm div{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:5px;display:flex;justify-content:space-between}
+  .tile.audio .thumb{display:grid;place-items:center}
+  .wave{position:absolute;inset:auto 14px 14px 14px;height:38px;display:flex;align-items:flex-end;gap:3px;z-index:2}
+  .wave i{flex:1;background:rgba(255,255,255,.85);border-radius:2px}
+  .tile.hover{outline:2px solid var(--ink);outline-offset:-1px}
+  .hoverbar{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;gap:8px;background:rgba(14,19,27,.45);aspect-ratio:16/9}
+  .hoverbar .ib{background:#fff;border:0;width:38px;height:38px}
+
+  /* ---------- settings ---------- */
+  .set{margin-top:22px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+  .box h3{font-family:var(--display);font-weight:800;font-size:16px;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+  .box h3 svg{width:18px;height:18px}
+  .kv{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-top:1px solid var(--line);font-size:13.5px}
+  .kv:first-of-type{border-top:0;padding-top:0}
+  .kv .k{font-weight:600}
+  .kv .k small{display:block;font-weight:400;color:var(--muted);font-size:12px;margin-top:2px}
+  .sel{font-family:var(--mono);font-size:12px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--paper);display:inline-flex;gap:8px;align-items:center}
+  .sel::after{content:"▾";color:var(--muted)}
+  .tmpl{font-family:var(--mono);font-size:12px;background:var(--sunk);border-radius:8px;padding:10px 12px;margin-top:4px;color:var(--ink-2)}
+  .tmpl b{color:var(--accent);font-weight:500}
+  .engine{display:flex;align-items:center;gap:12px;background:var(--sunk);border-radius:10px;padding:12px}
+  .engine .ok{width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(31,157,99,.18)}
+  .engine div{font-size:13px}
+  .engine code{font-family:var(--mono);font-size:12px;color:var(--muted)}
+
+  /* ---------- dark ---------- */
+  .dark{color:var(--ink);--paper:#0E131B;--card:#161C26;--sunk:#0A0E14;--line:#252D3A;--ink:#F2EFE8;--ink-2:#C4C9D1;--muted:#7D8592;--accent-soft:#3A1B10}
+  .dark .side{background:#0A0E14}
+  .dark .side .brand{mix-blend-mode:screen;filter:invert(1)}
+  .dark .nav a.on{background:#F2EFE8;color:#0E131B}
+  .dark .url{box-shadow:0 4px 0 var(--accent);border-color:var(--accent)}
+  .dark .btn.ink,.dark .pills span.on,.dark .fmt{background:#F2EFE8;color:#0E131B}
+  .dark .fmt.a{background:var(--accent);color:#fff}
+  .dark .sw.on{background:var(--accent)}
+  .dark .side .foot .bar{background:#252D3A}.dark .side .foot .bar i{background:#F2EFE8}
+  .dark .ib.p{background:#F2EFE8;color:#0E131B}
+  .pl{display:grid;grid-template-columns:24px 92px 1fr 70px;gap:14px;align-items:center;padding:9px 12px;border-radius:10px}
+  .pl:nth-child(odd){background:var(--card)}
+  .pl .thumb{border-radius:6px}
+  .pl h6{font-family:var(--display);font-weight:700;font-size:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pl .d{font-family:var(--mono);font-size:12px;color:var(--muted);text-align:right}
+  .cb{width:18px;height:18px;border-radius:5px;border:1.5px solid var(--muted);display:grid;place-items:center}
+  .cb.on{background:var(--accent);border-color:var(--accent)}
+  .cb.on::after{content:"";width:8px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translate(1px,-1px)}
+  .plhead{display:flex;align-items:center;gap:14px;margin-top:22px}
+  .plhead .stack{position:relative;width:110px;height:64px;flex:none}
+  .plhead .stack .thumb{position:absolute;width:96px;border-radius:8px;box-shadow:0 0 0 2px var(--paper)}
+
+  /* ---------- empty + mini ---------- */
+  .pair{display:grid;grid-template-columns:1fr 380px;gap:28px;align-items:start}
+  .win.short{width:auto;height:600px}
+  .drop{margin-top:26px;flex:1;border:2px dashed #C9C2B3;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;background:repeating-linear-gradient(45deg,transparent 0 14px,rgba(14,19,27,.018) 14px 28px)}
+  .drop.over{border-color:var(--accent);background:var(--accent-soft)}
+  .drop img{width:84px;mix-blend-mode:multiply}
+  .drop h2{font-family:var(--display);font-weight:900;font-size:26px}
+  .drop p{color:var(--muted);font-size:14px;max-width:380px;line-height:1.5}
+  .plats{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+  .mini{background:rgba(250,248,243,.92);backdrop-filter:blur(20px);border-radius:14px;box-shadow:0 0 0 1px rgba(14,19,27,.14),0 24px 50px -16px rgba(14,19,27,.45);padding:14px;position:relative;margin-top:20px}
+  .mini::before{content:"";position:absolute;top:-7px;left:50%;width:14px;height:14px;background:inherit;transform:translateX(-50%) rotate(45deg);box-shadow:-1px -1px 0 rgba(14,19,27,.1)}
+  .menubar{height:26px;background:rgba(232,228,219,.9);border-radius:8px;display:flex;align-items:center;justify-content:flex-end;gap:16px;padding:0 12px;font-size:12px;font-weight:600;color:var(--ink-2)}
+  .menubar img{height:16px;mix-blend-mode:multiply}
+  .menubar .act{background:rgba(14,19,27,.12);border-radius:5px;padding:2px 5px;display:flex}
+  .mini .mrow{display:flex;gap:6px;margin-bottom:12px}
+  .mini .mrow .url{margin:0;flex:1;box-shadow:none;border-width:1.5px;padding:6px 6px 6px 12px;border-radius:10px}
+  .mini .mrow .url input{font-size:12px}
+  .mini .it{display:grid;grid-template-columns:52px 1fr;gap:10px;align-items:center;padding:8px 4px;border-top:1px solid var(--line)}
+  .mini .it .thumb{border-radius:6px}
+  .mini .it h6{font-family:var(--display);font-weight:800;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mini .it .track{height:5px;margin-top:6px}
+  .mini .it small{font-family:var(--mono);font-size:10.5px;color:var(--muted);display:flex;justify-content:space-between;margin-top:4px}
+  .mini .mf{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);padding-top:10px;border-top:1px solid var(--line)}
+  .mini .mf b{color:var(--ink);font-weight:700}
+
+  .toast{position:absolute;right:24px;bottom:24px;background:var(--ink);color:#fff;border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;font-size:13px;box-shadow:0 16px 30px -10px rgba(0,0,0,.4);z-index:5}
+  .toast .ok{width:26px;height:26px;border-radius:50%;background:var(--ok);display:grid;place-items:center}
+  .toast .ok svg{width:14px;height:14px}
+  .toast a{color:#FF9A70;font-weight:700;margin-left:6px}
+
+  /* ---------- usage disclaimer modal ---------- */
+  .scrim{position:absolute;inset:0;z-index:6;background:rgba(14,19,27,.52);backdrop-filter:blur(3px);display:grid;place-items:center}
+  .modal{width:560px;background:var(--paper);border-radius:20px;padding:28px 30px 22px;box-shadow:0 0 0 2px var(--ink),0 8px 0 var(--ink),0 40px 80px -20px rgba(0,0,0,.6)}
+  .mhead{display:flex;gap:16px;align-items:center}
+  .mhead img{width:56px;height:56px;object-fit:contain;mix-blend-mode:multiply;flex:none}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+  .modal h2{font-family:var(--display);font-weight:900;font-size:24px;line-height:1.15;margin-top:4px;text-wrap:balance}
+  .modal .lead{font-size:14px;line-height:1.55;color:var(--ink-2);margin:16px 0 14px}
+  .rules{list-style:none;display:flex;flex-direction:column;gap:9px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .rules li{display:flex;gap:12px;font-size:13.5px;line-height:1.45;color:var(--ink-2)}
+  .rules b{color:var(--ink)}
+  .ok-i,.no-i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;margin-top:-1px}
+  .ok-i{background:#DDF2E7;color:var(--ok)}.no-i{background:#FBE1E1;color:var(--err)}
+  .ok-i svg,.no-i svg{width:12px;height:12px}
+  .modal .fine{font-size:12px;color:var(--muted);line-height:1.5;margin:12px 2px 16px}
+  .agree{display:flex;gap:12px;align-items:center;font-weight:700;font-size:14px;background:var(--accent-soft);border:1.5px solid var(--accent);border-radius:12px;padding:12px 14px}
+  .agree .cb,.again .cb{flex:none}
+  .mfoot{display:flex;justify-content:space-between;align-items:center;margin-top:18px}
+  .again{display:flex;gap:9px;align-items:center;font-size:12.5px;color:var(--ink-2);font-weight:600}
+  .again .cb{width:16px;height:16px}
+
+  .notes{margin-top:18px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .notes div{font-size:12.5px;line-height:1.55;color:var(--ink-2);border-left:2px solid var(--accent);padding-left:12px}
+  .notes b{color:var(--ink)}
+</style>
+</head>
+<body>
+
+<!-- icon sprite -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-retry" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z"/></symbol>
+    <symbol id="i-reveal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+  </defs>
+</svg>
+
+<div class="sheet">
+
+<header class="doc">
+  <img src="../logo/grab-horizontal.png" alt="grab">
+  <p><b>Desktop UI mocks · v0.1</b><br>Paste a link from YouTube, TikTok, Instagram, Vimeo &amp; co. Get an MP4 or MP3. Ink-black from the logo, rounded heavy type to echo the wordmark, one orange signal color reserved for “grab” actions and in-flight work.</p>
+</header>
+
+<!-- ============ 01 GRAB ============ -->
+<section>
+  <div class="label"><b>01</b><h2>Grab — link detected</h2><span>Paste → preview resolves → pick MP4 or MP3 → grab.</span></div>
+  <div class="win">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <aside class="side">
+      <img class="brand" src="../logo/grab-horizontal.png" alt="grab">
+      <nav class="nav">
+        <a class="on"><svg><use href="#i-link"/></svg>Grab</a>
+        <a><svg><use href="#i-list"/></svg>Queue<span class="n">3</span></a>
+        <a><svg><use href="#i-grid"/></svg>Library</a>
+        <a><svg><use href="#i-gear"/></svg>Settings</a>
+      </nav>
+      <div class="foot">
+        ~/Movies/grab
+        <div class="bar"><i></i></div>
+        184 GB free · <code>yt-dlp 2026.11</code>
+      </div>
+    </aside>
+    <main>
+      <h1>What are we grabbing?</h1>
+      <div class="sub">Video pages, shorts, reels, playlists. Clipboard links are picked up automatically.</div>
+      <div class="url">
+        <svg><use href="#i-link"/></svg>
+        <input value="https://www.youtube.com/watch?v=aQ7f-k2Lw0c">
+        <span class="kbd">⌘V</span>
+        <button class="btn ink sm">Clear</button>
+      </div>
+
+      <div class="detect">
+        <div class="media">
+          <div class="thumb"><span class="dur">12:43</span><div class="trim"><i></i></div></div>
+          <div class="meta">
+            <span class="chip yt"><span class="dot"></span>YouTube</span>
+            <h3 style="margin-top:10px">Night Drive Through Kyoto — 4K Ambient City Walk with Rain Sounds</h3>
+            <div class="by">Slow Streets <span class="sep"></span> 2.1M views <span class="sep"></span> uploaded 3 days ago <span class="sep"></span> <span style="color:var(--accent);font-weight:700">Trim 2:17 → 8:24</span></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="field">
+            <label>Save as</label>
+            <div class="seg">
+              <div class="on"><svg><use href="#i-film"/></svg>MP4 <small>video</small></div>
+              <div><svg><use href="#i-music"/></svg>MP3 <small>audio</small></div>
+            </div>
+          </div>
+          <div class="field">
+            <label>Quality</label>
+            <div class="pills">
+              <span>2160p<em>4K</em></span><span>1440p</span><span class="on">1080p</span><span>720p</span><span>480p</span><span class="dim">360p</span>
+            </div>
+          </div>
+          <div class="field">
+            <label>Destination</label>
+            <div class="dest"><svg><use href="#i-folder"/></svg>~/Movies/grab/YouTube<span class="ch">Change</span></div>
+          </div>
+          <div class="toggles">
+            <div class="tg">Embed thumbnail &amp; metadata<span class="sw on"></span></div>
+            <div class="tg">Download subtitles (en)<span class="sw"></span></div>
+            <div class="tg">Trim to selection<span class="sw on"></span></div>
+          </div>
+          <button class="btn go"><svg><use href="#i-down"/></svg>Grab MP4</button>
+          <div class="est">≈ 412 MB · H.264 + AAC</div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div class="notes">
+    <div><b>URL bar is the hero.</b> Thick ink border + hard shadow borrows the logo’s chunky weight; monospace input so long links stay legible.</div>
+    <div><b>MP4 / MP3 is one decision.</b> Segmented toggle swaps the quality row: resolutions for video, bitrates (320 / 256 / 192 / 128 kbps) for audio.</div>
+    <div><b>Orange = action.</b> Only the Grab button, trim range and live progress use the accent — everything else stays ink.</div>
+  </div>
+</section>
+
+<!-- ============ 02 QUEUE ============ -->
+<section>
+  <div class="label"><b>02</b><h2>Queue</h2><span>Parallel downloads, conversion step visible, failures recoverable.</span></div>
+  <div class="win">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <aside class="side">
+      <img class="brand" src="../logo/grab-horizontal.png" alt="grab">
+      <nav class="nav">
+        <a><svg><use href="#i-link"/></svg>Grab</a>
+        <a class="on"><svg><use href="#i-list"/></svg>Queue<span class="n">3</span></a>
+        <a><svg><use href="#i-grid"/></svg>Library</a>
+        <a><svg><use href="#i-gear"/></svg>Settings</a>
+      </nav>
+      <div class="foot">~/Movies/grab<div class="bar"><i></i></div>184 GB free · <code>yt-dlp 2026.11</code></div>
+    </aside>
+    <main>
+      <div class="row" style="justify-content:space-between">
+        <div><h1>Queue</h1><div class="sub">3 active · 1 waiting · 14.2 MB/s total</div></div>
+        <div class="row"><button class="btn ghost sm"><svg><use href="#i-pause"/></svg>Pause all</button><button class="btn ink sm">Clear finished</button></div>
+      </div>
+      <div class="tabs"><span class="on">Active<b>4</b></span><span>Finished<b>27</b></span><span>Failed<b>1</b></span></div>
+
+      <div class="list">
+        <div class="item">
+          <div class="thumb"></div>
+          <div><h4>Night Drive Through Kyoto — 4K Ambient City Walk</h4><div class="by"><span class="chip yt"><span class="dot"></span>YouTube</span><span class="fmt">MP4 1080p</span></div></div>
+          <div class="prog"><div class="t"><span>64% · 263 / 412 MB</span><span class="s">8.4 MB/s · 0:18</span></div><div class="track"><i style="width:64%"></i></div></div>
+          <div class="acts"><span class="ib"><svg><use href="#i-pause"/></svg></span><span class="ib"><svg><use href="#i-x"/></svg></span></div>
+        </div>
+        <div class="item">
+          <div class="thumb" style="--g:linear-gradient(160deg,#1B1B2F,#E43F6F 60%,#FFC857)"></div>
+          <div><h4>late night set @ basement — full 2h mix</h4><div class="by"><span class="chip sc"><span class="dot"></span>SoundCloud</span><span class="fmt a">MP3 320</span></div></div>
+          <div class="prog"><div class="t"><span>Converting to MP3…</span><span class="s">ffmpeg · 41%</span></div><div class="track conv"><i style="width:41%"></i></div></div>
+          <div class="acts"><span class="ib"><svg><use href="#i-x"/></svg></span></div>
+        </div>
+        <div class="item">
+          <div class="thumb" style="--g:linear-gradient(120deg,#0B3D3A,#18C5C5 55%,#E8F7A0)"></div>
+          <div><h4>how to fold a fitted sheet in 15 seconds 🤯</h4><div class="by"><span class="chip tt"><span class="dot"></span>TikTok</span><span class="fmt">MP4 best</span></div></div>
+          <div class="prog"><div class="t"><span>22% · 3.1 / 14 MB</span><span class="s">5.8 MB/s · 0:02</span></div><div class="track"><i style="width:22%"></i></div></div>
+          <div class="acts"><span class="ib"><svg><use href="#i-pause"/></svg></span><span class="ib"><svg><use href="#i-x"/></svg></span></div>
+        </div>
+        <div class="item" style="opacity:.75">
+          <div class="thumb" style="--g:linear-gradient(140deg,#3A1C71,#D76D77 50%,#FFAF7B)"></div>
+          <div><h4>Reel — sunrise hike, Dolomites</h4><div class="by"><span class="chip ig"><span class="dot"></span>Instagram</span><span class="fmt">MP4 best</span></div></div>
+          <div class="prog"><div class="t"><span class="state q">Waiting · slot 4 of 3</span><span class="s">—</span></div><div class="track"><i style="width:0"></i></div></div>
+          <div class="acts"><span class="ib"><svg><use href="#i-x"/></svg></span></div>
+        </div>
+        <div class="item">
+          <div class="thumb" style="--g:linear-gradient(140deg,#13293D,#1AB7EA 60%,#E8F1F2)"></div>
+          <div><h4>Short film: “The Lighthouse Keeper”</h4><div class="by"><span class="chip vm"><span class="dot"></span>Vimeo</span><span class="fmt">MP4 1080p</span></div></div>
+          <div class="prog"><div class="t"><span class="state err">● Private video — sign-in required</span></div><div class="track err"><i style="width:100%"></i></div></div>
+          <div class="acts"><span class="ib p"><svg><use href="#i-retry"/></svg></span><span class="ib"><svg><use href="#i-x"/></svg></span></div>
+        </div>
+      </div>
+
+      <div class="qfoot"><span>Parallel downloads <b>3</b> · Speed limit <b>off</b></span><span class="mono">ETA all ≈ 1:42</span></div>
+    </main>
+    <div class="toast"><span class="ok"><svg style="color:#fff"><use href="#i-check"/></svg></span>“Coffee shop jazz — 3 hrs” saved as MP3<a>Show</a></div>
+  </div>
+</section>
+
+<!-- ============ 03 LIBRARY ============ -->
+<section>
+  <div class="label"><b>03</b><h2>Library</h2><span>Everything grabbed, filterable by type and source.</span></div>
+  <div class="win">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <aside class="side">
+      <img class="brand" src="../logo/grab-horizontal.png" alt="grab">
+      <nav class="nav">
+        <a><svg><use href="#i-link"/></svg>Grab</a>
+        <a><svg><use href="#i-list"/></svg>Queue</a>
+        <a class="on"><svg><use href="#i-grid"/></svg>Library</a>
+        <a><svg><use href="#i-gear"/></svg>Settings</a>
+      </nav>
+      <div class="foot">~/Movies/grab<div class="bar"><i></i></div>184 GB free · <code>yt-dlp 2026.11</code></div>
+    </aside>
+    <main>
+      <div class="row" style="justify-content:space-between">
+        <div><h1>Library</h1><div class="sub">128 items · 46.3 GB</div></div>
+        <button class="btn ghost sm"><svg><use href="#i-folder"/></svg>Open folder</button>
+      </div>
+      <div class="toolbar">
+        <div class="search"><svg><use href="#i-search"/></svg>Search titles, channels…</div>
+        <div class="segsm"><span class="on">All</span><span>Video</span><span>Audio</span></div>
+        <div class="segsm"><span class="on">Any source</span><span>YouTube</span><span>TikTok</span><span>IG</span></div>
+      </div>
+      <div class="grid">
+        <div class="tile hover"><div class="thumb"><span class="fmt">MP4</span><span class="dur">6:07</span></div>
+          <div class="hoverbar"><span class="ib"><svg><use href="#i-play"/></svg></span><span class="ib"><svg><use href="#i-reveal"/></svg></span></div>
+          <div class="tm"><h5>Night Drive Through Kyoto</h5><div><span>YouTube · 1080p</span><span>198 MB</span></div></div></div>
+        <div class="tile audio"><div class="thumb" style="--g:linear-gradient(160deg,#1B1B2F,#E43F6F 60%,#FFC857)"><span class="fmt a">MP3</span><span class="dur">2:01:14</span><div class="wave"><i style="height:30%"></i><i style="height:60%"></i><i style="height:45%"></i><i style="height:90%"></i><i style="height:70%"></i><i style="height:40%"></i><i style="height:80%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:65%"></i><i style="height:50%"></i><i style="height:85%"></i><i style="height:30%"></i><i style="height:60%"></i></div></div>
+          <div class="tm"><h5>late night set @ basement</h5><div><span>SoundCloud · 320k</span><span>278 MB</span></div></div></div>
+        <div class="tile"><div class="thumb" style="--g:linear-gradient(120deg,#0B3D3A,#18C5C5 55%,#E8F7A0)"><span class="fmt">MP4</span><span class="dur">0:15</span></div>
+          <div class="tm"><h5>how to fold a fitted sheet</h5><div><span>TikTok · 1080×1920</span><span>14 MB</span></div></div></div>
+        <div class="tile"><div class="thumb" style="--g:linear-gradient(140deg,#3A1C71,#D76D77 50%,#FFAF7B)"><span class="fmt">MP4</span><span class="dur">0:42</span></div>
+          <div class="tm"><h5>Reel — sunrise hike, Dolomites</h5><div><span>Instagram · best</span><span>22 MB</span></div></div></div>
+        <div class="tile audio"><div class="thumb" style="--g:linear-gradient(135deg,#3E2723,#A1887F 55%,#F5E6CA)"><span class="fmt a">MP3</span><span class="dur">3:00:02</span><div class="wave"><i style="height:50%"></i><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:65%"></i><i style="height:45%"></i><i style="height:75%"></i><i style="height:50%"></i><i style="height:40%"></i><i style="height:60%"></i><i style="height:45%"></i><i style="height:70%"></i><i style="height:50%"></i></div></div>
+          <div class="tm"><h5>Coffee shop jazz — 3 hrs</h5><div><span>YouTube · 256k</span><span>346 MB</span></div></div></div>
+        <div class="tile"><div class="thumb" style="--g:linear-gradient(140deg,#13293D,#1AB7EA 60%,#E8F1F2)"><span class="fmt">MP4</span><span class="dur">14:51</span></div>
+          <div class="tm"><h5>Aerial Iceland — Vol. 2</h5><div><span>Vimeo · 4K</span><span>2.1 GB</span></div></div></div>
+        <div class="tile"><div class="thumb" style="--g:linear-gradient(140deg,#111,#444 55%,#BBB)"><span class="fmt">MP4</span><span class="dur">2:33</span></div>
+          <div class="tm"><h5>launch demo thread clip</h5><div><span>X · 720p</span><span>31 MB</span></div></div></div>
+        <div class="tile audio"><div class="thumb" style="--g:linear-gradient(135deg,#0F2027,#2C5364 60%,#8DE0C4)"><span class="fmt a">MP3</span><span class="dur">58:20</span><div class="wave"><i style="height:40%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:70%"></i><i style="height:45%"></i><i style="height:60%"></i><i style="height:30%"></i><i style="height:50%"></i><i style="height:65%"></i><i style="height:40%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:60%"></i><i style="height:45%"></i></div></div>
+          <div class="tm"><h5>Podcast ep. 212 — Tools we use</h5><div><span>YouTube · 192k</span><span>80 MB</span></div></div></div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ 04 PLAYLIST, DARK ============ -->
+<section>
+  <div class="label"><b>04</b><h2>Playlist detected — dark mode</h2><span>Batch selection before grabbing; MP3 mode shows bitrates.</span></div>
+  <div class="win dark">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <aside class="side">
+      <img class="brand" src="../logo/grab-horizontal.png" alt="grab">
+      <nav class="nav">
+        <a class="on"><svg><use href="#i-link"/></svg>Grab</a>
+        <a><svg><use href="#i-list"/></svg>Queue</a>
+        <a><svg><use href="#i-grid"/></svg>Library</a>
+        <a><svg><use href="#i-gear"/></svg>Settings</a>
+      </nav>
+      <div class="foot">~/Music/grab<div class="bar"><i></i></div>184 GB free · <code>yt-dlp 2026.11</code></div>
+    </aside>
+    <main>
+      <div class="url" style="margin-top:0">
+        <svg><use href="#i-link"/></svg>
+        <input value="https://www.youtube.com/playlist?list=PLx9-lofi-study-beats">
+        <span class="kbd">⌘V</span>
+      </div>
+      <div class="detect" style="grid-template-columns:1fr 340px">
+        <div style="display:flex;flex-direction:column;min-height:0">
+          <div class="plhead" style="margin-top:0">
+            <div class="stack">
+              <div class="thumb" style="left:14px;top:0;--g:linear-gradient(135deg,#0F2027,#2C5364 60%,#8DE0C4)"></div>
+              <div class="thumb" style="left:7px;top:5px;--g:linear-gradient(160deg,#1B1B2F,#E43F6F 60%,#FFC857)"></div>
+              <div class="thumb" style="left:0;top:10px;--g:linear-gradient(135deg,#2E3A59,#8C4B6E 55%,#F0A35E)"></div>
+            </div>
+            <div>
+              <span class="chip yt" style="background:#252D3A;color:#C4C9D1"><span class="dot"></span>YouTube playlist</span>
+              <h3 style="font-family:var(--display);font-weight:800;font-size:20px;margin-top:8px">lofi beats to study to — 2026 edition</h3>
+              <div class="sub" style="margin-top:2px">24 tracks · 1:38:12 · <span style="color:var(--accent);font-weight:700">21 selected</span></div>
+            </div>
+          </div>
+          <div class="row" style="margin:16px 0 8px;font-size:13px;color:var(--muted);justify-content:space-between">
+            <span class="row" style="gap:10px"><span class="cb on"></span>Select all</span><span>Skip already in library <span class="sw on" style="display:inline-block;vertical-align:middle;margin-left:6px"></span></span>
+          </div>
+          <div>
+            <div class="pl"><span class="cb on"></span><div class="thumb" style="--g:linear-gradient(135deg,#2E3A59,#8C4B6E 55%,#F0A35E)"></div><h6>01 · rainy window, warm tea</h6><span class="d">3:42</span></div>
+            <div class="pl"><span class="cb on"></span><div class="thumb" style="--g:linear-gradient(160deg,#1B1B2F,#E43F6F 60%,#FFC857)"></div><h6>02 · midnight library</h6><span class="d">4:10</span></div>
+            <div class="pl"><span class="cb"></span><div class="thumb" style="--g:linear-gradient(135deg,#0F2027,#2C5364 60%,#8DE0C4)"></div><h6 style="color:var(--muted)">03 · tape hiss sunrise <span style="font-family:var(--mono);font-size:11px">· in library</span></h6><span class="d">2:58</span></div>
+            <div class="pl"><span class="cb on"></span><div class="thumb" style="--g:linear-gradient(140deg,#3A1C71,#D76D77 50%,#FFAF7B)"></div><h6>04 · slow train north</h6><span class="d">3:21</span></div>
+            <div class="pl"><span class="cb on"></span><div class="thumb" style="--g:linear-gradient(120deg,#0B3D3A,#18C5C5 55%,#E8F7A0)"></div><h6>05 · pages turning</h6><span class="d">4:47</span></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="field">
+            <label>Save as</label>
+            <div class="seg">
+              <div><svg><use href="#i-film"/></svg>MP4 <small>video</small></div>
+              <div class="on"><svg><use href="#i-music"/></svg>MP3 <small>audio</small></div>
+            </div>
+          </div>
+          <div class="field">
+            <label>Bitrate</label>
+            <div class="pills"><span class="on">320 kbps</span><span>256</span><span>192</span><span>128</span></div>
+          </div>
+          <div class="field">
+            <label>File name</label>
+            <div class="dest" style="font-size:11.5px">{playlist_index} – {title}.mp3</div>
+          </div>
+          <div class="toggles">
+            <div class="tg">Embed cover art<span class="sw on"></span></div>
+            <div class="tg">Write ID3 tags (artist, album)<span class="sw on"></span></div>
+            <div class="tg">Normalize loudness<span class="sw"></span></div>
+          </div>
+          <button class="btn go"><svg><use href="#i-down"/></svg>Grab 21 as MP3</button>
+          <div class="est">≈ 214 MB · ~/Music/grab/lofi beats…</div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ 05 EMPTY + MENU BAR ============ -->
+<section>
+  <div class="label"><b>05</b><h2>First run &amp; menu-bar mini</h2><span>Drop target on launch; tiny popover for grabbing without opening the window.</span></div>
+  <div class="pair">
+    <div class="win short">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <aside class="side">
+        <img class="brand" src="../logo/grab-horizontal.png" alt="grab">
+        <nav class="nav">
+          <a class="on"><svg><use href="#i-link"/></svg>Grab</a>
+          <a><svg><use href="#i-list"/></svg>Queue</a>
+          <a><svg><use href="#i-grid"/></svg>Library</a>
+          <a><svg><use href="#i-gear"/></svg>Settings</a>
+        </nav>
+      </aside>
+      <main>
+        <div class="url" style="margin-top:0">
+          <svg><use href="#i-link"/></svg>
+          <input placeholder="Paste a link — or drop it anywhere">
+          <span class="kbd">⌘V</span>
+        </div>
+        <div class="drop over">
+          <img src="../logo/grab-symbol.png" alt="">
+          <h2>Drop it like it’s hot.</h2>
+          <p>Drag a link from your browser, or a .txt of links for a batch. Grab works with 1,000+ sites.</p>
+          <div class="plats">
+            <span class="chip yt"><span class="dot"></span>YouTube</span><span class="chip tt"><span class="dot"></span>TikTok</span><span class="chip ig"><span class="dot"></span>Instagram</span><span class="chip vm"><span class="dot"></span>Vimeo</span><span class="chip x"><span class="dot"></span>X</span><span class="chip sc"><span class="dot"></span>SoundCloud</span><span class="chip">+ more</span>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div>
+      <div class="menubar"><span>⌁ 84%</span><span class="act"><img src="../logo/grab-symbol.png" alt=""></span><span>Wi-Fi</span><span>Sun 6 Dec 14:32</span></div>
+      <div class="mini">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <img src="../logo/grab-horizontal.png" alt="grab" style="height:20px;mix-blend-mode:multiply">
+          <span class="ib" style="width:28px;height:28px"><svg><use href="#i-gear"/></svg></span>
+        </div>
+        <div class="mrow">
+          <div class="url"><input value="tiktok.com/@cleanhacks/video/73…"></div>
+        </div>
+        <div class="mrow">
+          <div class="seg" style="flex:1;padding:3px"><div class="on" style="padding:7px;font-size:13px">MP4</div><div style="padding:7px;font-size:13px">MP3</div></div>
+          <button class="btn go" style="padding:8px 14px;font-size:14px;box-shadow:0 3px 0 #C23E0C"><svg><use href="#i-down"/></svg>Grab</button>
+        </div>
+        <div class="it"><div class="thumb"></div><div><h6>Night Drive Through Kyoto</h6><div class="track"><i style="width:64%"></i></div><small><span>64%</span><span>0:18 left</span></small></div></div>
+        <div class="it"><div class="thumb" style="--g:linear-gradient(160deg,#1B1B2F,#E43F6F 60%,#FFC857)"></div><div><h6>late night set @ basement</h6><div class="track conv"><i style="width:41%"></i></div><small><span>converting</span><span>MP3 320</span></small></div></div>
+        <div class="it"><div class="thumb" style="--g:linear-gradient(135deg,#3E2723,#A1887F 55%,#F5E6CA)"></div><div><h6>Coffee shop jazz — 3 hrs</h6><div class="track done"><i style="width:100%"></i></div><small><span style="color:var(--ok)">✓ saved</span><span>346 MB</span></small></div></div>
+        <div class="mf"><span><b>3</b> active · 14.2 MB/s</span><span style="color:var(--accent);font-weight:700">Open grab →</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 06 SETTINGS ============ -->
+<section>
+  <div class="label"><b>06</b><h2>Settings</h2><span>Defaults, naming, engine health.</span></div>
+  <div class="win" style="height:690px">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <aside class="side">
+      <img class="brand" src="../logo/grab-horizontal.png" alt="grab">
+      <nav class="nav">
+        <a><svg><use href="#i-link"/></svg>Grab</a>
+        <a><svg><use href="#i-list"/></svg>Queue</a>
+        <a><svg><use href="#i-grid"/></svg>Library</a>
+        <a class="on"><svg><use href="#i-gear"/></svg>Settings</a>
+      </nav>
+      <div class="foot">~/Movies/grab<div class="bar"><i></i></div>184 GB free · <code>yt-dlp 2026.11</code></div>
+    </aside>
+    <main>
+      <h1>Settings</h1>
+      <div class="set">
+        <div class="box">
+          <h3><svg><use href="#i-sliders"/></svg>Defaults</h3>
+          <div class="kv"><span class="k">Default format</span><span class="sel">MP4</span></div>
+          <div class="kv"><span class="k">Video quality<small>Falls back to best available</small></span><span class="sel">1080p</span></div>
+          <div class="kv"><span class="k">Audio bitrate</span><span class="sel">320 kbps</span></div>
+          <div class="kv"><span class="k">Video folder</span><span class="sel">~/Movies/grab</span></div>
+          <div class="kv"><span class="k">Audio folder</span><span class="sel">~/Music/grab</span></div>
+          <div class="kv"><span class="k">Sub-folder per platform</span><span class="sw on"></span></div>
+        </div>
+        <div class="box">
+          <h3><svg><use href="#i-clip"/></svg>Behaviour</h3>
+          <div class="kv"><span class="k">Watch clipboard for links<small>Suggest a grab when a supported URL is copied</small></span><span class="sw on"></span></div>
+          <div class="kv"><span class="k">One-click mode<small>Skip the preview, use defaults</small></span><span class="sw"></span></div>
+          <div class="kv"><span class="k">Parallel downloads</span><span class="sel">3</span></div>
+          <div class="kv"><span class="k">Show in menu bar</span><span class="sw on"></span></div>
+          <div class="kv"><span class="k">Usage reminder on every launch<small>Off = shown once, on first run only</small></span><span class="sw"></span></div>
+          <div class="kv"><span class="k">File name template</span><span></span></div>
+          <div class="tmpl"><b>{uploader}</b> – <b>{title}</b> [<b>{id}</b>].<b>{ext}</b></div>
+        </div>
+        <div class="box" style="grid-column:span 2">
+          <h3><svg><use href="#i-bolt"/></svg>Engine</h3>
+          <div class="row" style="gap:12px">
+            <div class="engine" style="flex:1"><span class="ok"></span><div>yt-dlp <code>2026.11.28</code><br><code>up to date · auto-update weekly</code></div></div>
+            <div class="engine" style="flex:1"><span class="ok"></span><div>ffmpeg <code>7.1</code><br><code>bundled · used for MP3 + merges</code></div></div>
+            <button class="btn ghost sm">Check now</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ 07 USAGE DISCLAIMER ============ -->
+<section>
+  <div class="label"><b>07</b><h2>Usage disclaimer</h2><span>Modal on first launch — optionally on every launch (Settings → Behaviour).</span></div>
+  <div class="win" style="height:700px">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <aside class="side">
+      <img class="brand" src="../logo/grab-horizontal.png" alt="grab">
+      <nav class="nav">
+        <a class="on"><svg><use href="#i-link"/></svg>Grab</a>
+        <a><svg><use href="#i-list"/></svg>Queue</a>
+        <a><svg><use href="#i-grid"/></svg>Library</a>
+        <a><svg><use href="#i-gear"/></svg>Settings</a>
+      </nav>
+    </aside>
+    <main>
+      <div class="url" style="margin-top:0"><svg><use href="#i-link"/></svg><input placeholder="Paste a link — or drop it anywhere"><span class="kbd">⌘V</span></div>
+      <div class="drop"><img src="../logo/grab-symbol.png" alt=""><h2>Drop it like it’s hot.</h2></div>
+    </main>
+
+    <div class="scrim">
+      <div class="modal" role="dialog" aria-labelledby="dz-title">
+        <div class="mhead">
+          <img src="../logo/grab-symbol.png" alt="">
+          <div>
+            <div class="eyebrow">Before you grab</div>
+            <h2 id="dz-title">Only download what you’re allowed to.</h2>
+          </div>
+        </div>
+        <p class="lead">grab saves videos and audio from sites like YouTube, TikTok, Instagram and Vimeo. Most of what’s posted there is owned by someone else.</p>
+        <ul class="rules">
+          <li><span class="ok-i"><svg><use href="#i-check"/></svg></span><div><b>Your own content</b>, or content you have the owner’s permission to save.</div></li>
+          <li><span class="ok-i"><svg><use href="#i-check"/></svg></span><div><b>Openly licensed or public-domain</b> media, used as its licence allows.</div></li>
+          <li><span class="no-i"><svg><use href="#i-x"/></svg></span><div><b>Not for re-uploading, reselling or redistributing</b> other people’s work, or getting around paywalls and private videos.</div></li>
+          <li><span class="no-i"><svg><use href="#i-x"/></svg></span><div><b>Not a way around a platform’s terms.</b> Many sites forbid downloading — check before you grab.</div></li>
+        </ul>
+        <p class="fine">You are responsible for how you use grab and the files it saves. grab doesn’t host, share or upload anything.</p>
+
+        <label class="agree"><span class="cb on"></span>I’ll only download content I own or have permission to use.</label>
+
+        <div class="mfoot">
+          <label class="again"><span class="cb"></span>Show this every time grab opens</label>
+          <div class="row" style="gap:8px">
+            <button class="btn ghost sm">Quit</button>
+            <button class="btn go" style="font-size:15px;padding:11px 20px;box-shadow:0 3px 0 #C23E0C">I understand — continue</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div><b>Blocking, not dismissable.</b> No close ×, Esc does nothing; continue stays disabled (ink at 30%) until the agreement box is ticked. Quit is the only other way out.</div>
+    <div><b>Once or always.</b> “Show this every time” writes the same flag as Settings → <i>Usage reminder on every launch</i>. Default off: shown on first run, and again after major versions.</div>
+    <div><b>Plain words, no legalese.</b> Two do’s, two don’ts. The orange button echoes Grab — accepting is the first “grab” action. Ties to a full Terms page from Settings → About.</div>
+  </div>
+</section>
+
+</div>
+</body>
+</html>
