@@ -7,6 +7,8 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
 use grabbr::config::{ConfigSource, load_config};
+use grabbr::engine::caps::Requirements;
+use grabbr::engine::check::{inspect, preflight, version_line};
 use grabbr::exit::ExitStatus;
 use grabbr::locations;
 use grabbr::settings::Settings;
@@ -81,8 +83,12 @@ fn run_phases(cli: Cli, io: &mut Io<'_>) -> Result<ExitStatus, Failure> {
     // Phase 1: arguments, config, sources. No network.
     check_meta_flags(&cli)?;
     if cli.version {
-        // DEFERRED(plan 2): append yt-dlp, ffmpeg and deno versions (spec §11.1).
-        writeln!(io.stdout, "grab {}", env!("CARGO_PKG_VERSION")).map_err(usage_error)?;
+        // `--version` always exits 0 (spec §2 rule 8): without a home directory
+        // the bundle cannot be found, so only PATH is searched.
+        let data_dir = locations::detect().ok().map(|locations| locations.data_dir);
+        let engine = version_line(&inspect(data_dir.as_deref(), env_var));
+        writeln!(io.stdout, "grab {} · {engine}", env!("CARGO_PKG_VERSION"))
+            .map_err(usage_error)?;
         return Ok(ExitStatus::Success);
     }
     if cli.quiet && cli.verbose {
@@ -133,10 +139,26 @@ fn run_phases(cli: Cli, io: &mut Io<'_>) -> Result<ExitStatus, Failure> {
         return Ok(ExitStatus::Success);
     }
 
-    // Phase 3 onwards. DEFERRED(plan 2): engine preflight; plans 3–4 resolve
-    // and download using `settings` and `sources`.
-    let _ = (&settings, &sources.urls, &sources.invalid_lines);
-    Err(engine_unavailable())
+    // Phase 3: engine preflight. No network.
+    let report = inspect(Some(&locations.data_dir), env_var);
+    let engine =
+        preflight(&report, &Requirements::for_settings(&settings)).map_err(|error| Failure {
+            status: ExitStatus::Engine,
+            message: format!("{error}. Run grab --doctor."),
+        })?;
+
+    // DEFERRED(plan 3): phases 4–6 resolve and download with `engine`,
+    // `settings` and `sources`.
+    let _ = (&engine, &settings, &sources.urls, &sources.invalid_lines);
+    Err(Failure {
+        status: ExitStatus::Engine,
+        message: "downloading is not part of this build yet".to_owned(),
+    })
+}
+
+/// The process environment, read only where engine lookup needs it.
+fn env_var(name: &str) -> Option<std::ffi::OsString> {
+    std::env::var_os(name)
 }
 
 fn engine_unavailable() -> Failure {

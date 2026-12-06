@@ -17,8 +17,20 @@ fn grab(home: &Path) -> Command {
         .env_remove("XDG_DATA_HOME")
         .env_remove("XDG_VIDEOS_DIR")
         .env_remove("XDG_MUSIC_DIR")
-        .env_remove("NO_COLOR");
+        .env_remove("NO_COLOR")
+        // An empty PATH keeps the machine's own engine programs out of the tests.
+        .env("PATH", "");
     command
+}
+
+/// The data directory's `engine/` folder for a test home (spec §10.1).
+fn engine_dir(home: &Path) -> std::path::PathBuf {
+    let data_dir = if cfg!(target_os = "macos") {
+        home.join("Library/Application Support/grab")
+    } else {
+        home.join(".local/share/grab")
+    };
+    data_dir.join("engine")
 }
 
 /// A home directory and an explicit config file inside it.
@@ -177,7 +189,7 @@ fn default_config_location_is_used_without_flag() {
         .arg(URL)
         .assert()
         .code(3)
-        .stderr(predicate::str::contains("download engine"));
+        .stderr(predicate::str::contains("Run grab --doctor."));
 }
 
 #[test]
@@ -193,7 +205,7 @@ fn dry_run_does_not_save_acceptance() {
 }
 
 #[test]
-fn accepted_run_reaches_engine_phase() {
+fn accepted_run_without_engine_fails_preflight() {
     let (home, config) = home_with_config("terms_accepted_version = 1\n");
     grab(home.path())
         .arg("--config")
@@ -201,7 +213,72 @@ fn accepted_run_reaches_engine_phase() {
         .arg(URL)
         .assert()
         .code(3)
-        .stderr("grab: the download engine is not part of this build yet\n");
+        .stderr("grab: yt-dlp not found. Run grab --doctor.\n");
+}
+
+#[test]
+fn version_shows_missing_engine_parts() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path())
+        .arg("--version")
+        .assert()
+        .code(0)
+        .stdout("grab 0.0.1 · yt-dlp not found · ffmpeg not found · deno not found\n");
+}
+
+#[cfg(unix)]
+mod with_fake_engine {
+    use grabbr::engine::caps::Capability;
+    use grabbr::engine::fake::FakeEngine;
+
+    use super::*;
+
+    #[test]
+    fn version_shows_bundled_engine_versions() {
+        let home = tempfile::tempdir().unwrap();
+        FakeEngine::good()
+            .install(&engine_dir(home.path()))
+            .unwrap();
+        grab(home.path())
+            .arg("--version")
+            .assert()
+            .code(0)
+            .stdout("grab 0.0.1 · yt-dlp 2026.12.06 · ffmpeg 7.1 · deno 2.3.1\n");
+    }
+
+    #[test]
+    fn missing_capability_fails_preflight() {
+        let (home, config) = home_with_config("terms_accepted_version = 1\n");
+        let fake = FakeEngine {
+            lacking: &[Capability::AacEncoder],
+            ..FakeEngine::good()
+        };
+        fake.install(&engine_dir(home.path())).unwrap();
+        grab(home.path())
+            .arg("--config")
+            .arg(&config)
+            .arg(URL)
+            .assert()
+            .code(3)
+            .stderr("grab: ffmpeg lacks the AAC encoder. Run grab --doctor.\n");
+    }
+
+    #[test]
+    fn capability_of_another_format_is_not_needed() {
+        let (home, config) = home_with_config("terms_accepted_version = 1\n");
+        let fake = FakeEngine {
+            lacking: &[Capability::Mp3Encoder],
+            ..FakeEngine::good()
+        };
+        fake.install(&engine_dir(home.path())).unwrap();
+        grab(home.path())
+            .arg("--config")
+            .arg(&config)
+            .arg(URL)
+            .assert()
+            .code(3)
+            .stderr("grab: downloading is not part of this build yet\n");
+    }
 }
 
 #[test]

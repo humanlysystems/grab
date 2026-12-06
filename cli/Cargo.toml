@@ -18,5 +18,6 @@ grabbr = { path = "../core", version = "0.0.1" }
 
 [dev-dependencies]
 assert_cmd = "2"
+grabbr = { path = "../core", features = ["test-support"] }
 predicates = "3"
 tempfile = "3"

@@ -13,9 +13,13 @@ pub fn engine_dir(data_dir: &Path) -> PathBuf {
 }
 
 /// Path of `part`, or `None` when it is neither bundled nor on `path_var`.
-pub fn locate(part: EnginePart, engine_dir: &Path, path_var: Option<&OsStr>) -> Option<PathBuf> {
-    let bundled = engine_dir.join(part.file_name());
-    if is_executable_file(&bundled) {
+pub fn locate(
+    part: EnginePart,
+    engine_dir: Option<&Path>,
+    path_var: Option<&OsStr>,
+) -> Option<PathBuf> {
+    let bundled = engine_dir.map(|directory| directory.join(part.file_name()));
+    if let Some(bundled) = bundled.filter(|path| is_executable_file(path)) {
         return Some(bundled);
     }
     std::env::split_paths(path_var?)
@@ -75,7 +79,11 @@ mod tests {
         let name = EnginePart::Ffmpeg.file_name();
         executable(&bundle.join(name));
         executable(&on_path.join(name));
-        let found = locate(EnginePart::Ffmpeg, &bundle, Some(&path_var(&[&on_path])));
+        let found = locate(
+            EnginePart::Ffmpeg,
+            Some(&bundle),
+            Some(&path_var(&[&on_path])),
+        );
         assert_eq!(found, Some(bundle.join(name)));
     }
 
@@ -90,10 +98,19 @@ mod tests {
         executable(&second.join(name));
         let found = locate(
             EnginePart::Deno,
-            &root.path().join("engine"),
+            Some(&root.path().join("engine")),
             Some(&path_var(&[&first, &second])),
         );
         assert_eq!(found, Some(first.join(name)));
+    }
+
+    #[test]
+    fn without_a_data_dir_only_path_is_searched() {
+        let root = tempfile::tempdir().unwrap();
+        let name = EnginePart::Ffmpeg.file_name();
+        executable(&root.path().join(name));
+        let found = locate(EnginePart::Ffmpeg, None, Some(&path_var(&[root.path()])));
+        assert_eq!(found, Some(root.path().join(name)));
     }
 
     #[test]
@@ -103,7 +120,7 @@ mod tests {
         fs::write(root.path().join("ffprobe"), "").unwrap();
         let found = locate(
             EnginePart::Ffprobe,
-            &root.path().join("engine"),
+            Some(&root.path().join("engine")),
             Some(&path_var(&[root.path()])),
         );
         assert_eq!(found, None);
@@ -113,12 +130,16 @@ mod tests {
     fn missing_everywhere_is_none() {
         let root = tempfile::tempdir().unwrap();
         assert_eq!(
-            locate(EnginePart::YtDlp, &root.path().join("engine"), None),
+            locate(EnginePart::YtDlp, Some(&root.path().join("engine")), None),
             None
         );
         let empty = OsString::new();
         assert_eq!(
-            locate(EnginePart::YtDlp, &root.path().join("engine"), Some(&empty)),
+            locate(
+                EnginePart::YtDlp,
+                Some(&root.path().join("engine")),
+                Some(&empty)
+            ),
             None
         );
     }

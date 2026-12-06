@@ -83,16 +83,17 @@ pub struct PreflightError {
 }
 
 /// Locates and probes every part. Runs only local programs; no network.
+/// Without a data directory only `PATH` is searched.
 pub fn inspect(
-    data_dir: &Path,
+    data_dir: Option<&Path>,
     read_env: impl Fn(&str) -> Option<OsString> + Copy,
 ) -> EngineReport {
-    let bundle = engine_dir(data_dir);
+    let bundle = data_dir.map(engine_dir);
     let path_var = read_env("PATH");
     let parts: Vec<PartStatus> = EnginePart::ALL
         .into_iter()
         .map(|part| {
-            let path = locate(part, &bundle, path_var.as_deref());
+            let path = locate(part, bundle.as_deref(), path_var.as_deref());
             let version = path.as_deref().map_or(Err(PartProblem::NotFound), |path| {
                 probe_version(part, path, read_env)
             });
@@ -233,7 +234,7 @@ mod tests {
     fn report_for(engine: &FakeEngine<'_>) -> (tempfile::TempDir, EngineReport) {
         let data = tempfile::tempdir().unwrap();
         engine.install(&data.path().join("engine")).unwrap();
-        let report = inspect(data.path(), no_path);
+        let report = inspect(Some(data.path()), no_path);
         (data, report)
     }
 
@@ -311,7 +312,7 @@ mod tests {
             "yt-dlp 2026.12.06 · ffmpeg 7.1 · deno 2.3.1"
         );
         let empty = tempfile::tempdir().unwrap();
-        let report = inspect(empty.path(), no_path);
+        let report = inspect(Some(empty.path()), no_path);
         assert_eq!(
             version_line(&report),
             "yt-dlp not found · ffmpeg not found · deno not found"
@@ -324,7 +325,9 @@ mod tests {
         FakeEngine::good().install(bin.path()).unwrap();
         let data = tempfile::tempdir().unwrap();
         let path = OsString::from(bin.path());
-        let report = inspect(data.path(), |name| (name == "PATH").then(|| path.clone()));
+        let report = inspect(Some(data.path()), |name| {
+            (name == "PATH").then(|| path.clone())
+        });
         assert_eq!(
             report.part(EnginePart::Ffprobe).path.as_deref(),
             Some(bin.path().join("ffprobe").as_path())
