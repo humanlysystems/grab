@@ -226,12 +226,59 @@ fn version_shows_missing_engine_parts() {
         .stdout("grab 0.0.1 · yt-dlp not found · ffmpeg not found · deno not found\n");
 }
 
+#[test]
+fn doctor_without_engine_exits_3() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path())
+        .arg("--doctor")
+        .assert()
+        .code(3)
+        .stderr(predicate::str::contains("✗ yt-dlp not found\n"))
+        .stderr(predicate::str::contains("✓ no config at "))
+        .stderr(predicate::str::contains("! usage terms not accepted"));
+}
+
+#[test]
+fn doctor_with_invalid_config_exits_2_and_still_checks_the_engine() {
+    let (home, config) = home_with_config("jobs = 12\n");
+    grab(home.path())
+        .arg("--doctor")
+        .arg("--config")
+        .arg(&config)
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("✗ config key 'jobs'"))
+        .stderr(predicate::str::contains("✗ deno not found\n"));
+}
+
 #[cfg(unix)]
 mod with_fake_engine {
     use grabbr::engine::caps::Capability;
     use grabbr::engine::fake::FakeEngine;
 
     use super::*;
+
+    #[test]
+    fn doctor_with_a_good_engine_exits_0() {
+        let (home, config) = home_with_config("terms_accepted_version = 1\n");
+        FakeEngine::good()
+            .install(&engine_dir(home.path()))
+            .unwrap();
+        grab(home.path())
+            .arg("--doctor")
+            .arg("--config")
+            .arg(&config)
+            .assert()
+            .code(0)
+            .stderr(predicate::str::contains(
+                "✓ ffmpeg has the MP3 encoder (libmp3lame)\n",
+            ))
+            .stderr(predicate::str::contains("✓ video folder "))
+            .stderr(predicate::str::contains(
+                "✓ usage terms accepted (version 1)\n",
+            ))
+            .stderr(predicate::str::contains("✗").not());
+    }
 
     #[test]
     fn version_shows_bundled_engine_versions() {

@@ -27,7 +27,7 @@ pub enum PartProblem {
 }
 
 impl PartProblem {
-    fn describe(&self, part: EnginePart) -> String {
+    pub(super) fn describe(&self, part: EnginePart) -> String {
         match self {
             Self::NotFound => "not found".to_owned(),
             Self::DoesNotRun(reason) => format!("does not run: {reason}"),

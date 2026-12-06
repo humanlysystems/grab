@@ -4,6 +4,7 @@
 pub mod caps;
 pub mod check;
 pub mod command;
+pub mod doctor;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod fake;

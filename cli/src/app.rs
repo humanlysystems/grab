@@ -9,8 +9,9 @@ use std::path::{Path, PathBuf};
 use grabbr::config::{ConfigSource, load_config};
 use grabbr::engine::caps::Requirements;
 use grabbr::engine::check::{inspect, preflight, version_line};
+use grabbr::engine::doctor::{CheckStatus, DoctorReport};
 use grabbr::exit::ExitStatus;
-use grabbr::locations;
+use grabbr::locations::{self, Locations};
 use grabbr::settings::Settings;
 use grabbr::source::{
     LinkLine, PositionalSource, Url, classify_positional, decode_link_bytes, parse_link_text,
@@ -95,6 +96,9 @@ fn run_phases(cli: Cli, io: &mut Io<'_>) -> Result<ExitStatus, Failure> {
         return Err(usage_error("--quiet and --verbose cannot be used together"));
     }
     let locations = locations::detect().map_err(usage_error)?;
+    if cli.doctor {
+        return Ok(run_doctor(&cli, &locations, io));
+    }
     let config_file: PathBuf = cli
         .config
         .clone()
@@ -113,8 +117,8 @@ fn run_phases(cli: Cli, io: &mut Io<'_>) -> Result<ExitStatus, Failure> {
         Settings::resolve(cli.overrides(), loaded.values, &locations).map_err(usage_error)?;
     let sources = read_sources(&cli.sources, io)?;
 
-    if cli.doctor || cli.update_engine {
-        // DEFERRED(plan 2): engine checks and yt-dlp update (spec §11).
+    if cli.update_engine {
+        // DEFERRED(plan 2): yt-dlp update (spec §11.3).
         return Err(engine_unavailable());
     }
     if sources.is_empty() && !cli.accept_terms {
@@ -154,6 +158,55 @@ fn run_phases(cli: Cli, io: &mut Io<'_>) -> Result<ExitStatus, Failure> {
         status: ExitStatus::Engine,
         message: "downloading is not part of this build yet".to_owned(),
     })
+}
+
+/// Spec §11.1. Every check runs and is reported, so a bad config never hides
+/// the engine and folder results.
+fn run_doctor(cli: &Cli, locations: &Locations, io: &mut Io<'_>) -> ExitStatus {
+    let mut doctor = DoctorReport::default();
+    doctor.add_engine(&inspect(Some(&locations.data_dir), env_var));
+    let (config_file, config_source) = match &cli.config {
+        Some(path) => (path.as_path(), ConfigSource::Explicit(path)),
+        None => (
+            locations.config_file.as_path(),
+            ConfigSource::Default(&locations.config_file),
+        ),
+    };
+    let file_values = match load_config(config_source, &locations.home) {
+        Ok(loaded) => {
+            doctor.add_config_valid(config_file);
+            loaded
+                .warnings
+                .iter()
+                .for_each(|warning| doctor.add_config_warning(warning));
+            Some(loaded.values)
+        }
+        Err(error) => {
+            doctor.add_config_invalid(&error);
+            None
+        }
+    };
+    // Without a valid config the terms status is unknown, and the folders
+    // checked are the defaults.
+    let terms_accepted = file_values
+        .as_ref()
+        .map(|values| terms::is_accepted(values.terms_accepted_version));
+    match Settings::resolve(cli.overrides(), file_values.unwrap_or_default(), locations) {
+        Ok(settings) => doctor.add_download_folders(&settings.video_dir, &settings.audio_dir),
+        Err(error) => doctor.add_config_invalid(&error),
+    }
+    if let Some(accepted) = terms_accepted {
+        doctor.add_terms(accepted);
+    }
+    for line in doctor.lines() {
+        let mark = match line.status {
+            CheckStatus::Ok => '✓',
+            CheckStatus::Warn => '!',
+            CheckStatus::Fail => '✗',
+        };
+        write_line(io.stderr, format_args!("{mark} {}", line.text));
+    }
+    doctor.exit_status()
 }
 
 /// The process environment, read only where engine lookup needs it.
