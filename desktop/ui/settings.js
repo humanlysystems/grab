@@ -1,7 +1,7 @@
 // Settings screen (mock 06): defaults, naming, engine health. Every value
 // is saved to the shared config file and checked with the CLI's rules.
 
-import { h, icon, invoke, toggle, toast, errorText } from './ui.js';
+import { h, icon, invoke, toggle, toast, errorText, IS_MAC } from './ui.js';
 
 let root;
 let app;
@@ -138,7 +138,7 @@ function render() {
     switchRow('Watch clipboard for links', 'Suggest a grab when a supported URL is copied', prefs.watch_clipboard, (on) => savePrefs({ watch_clipboard: on })),
     switchRow('One-click mode', 'Skip the preview, use defaults', prefs.one_click, (on) => savePrefs({ one_click: on })),
     kv('Parallel downloads', null, select('jobs', 'Parallel downloads', [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, String(n)]))),
-    switchRow('Show in menu bar', null, prefs.menu_bar, (on) => savePrefs({ menu_bar: on })),
+    switchRow(IS_MAC ? 'Show in menu bar' : 'Show in tray', null, prefs.menu_bar, (on) => savePrefs({ menu_bar: on })),
     switchRow('Usage reminder on every launch', 'Off = shown once, on first run only', value('usage_reminder_every_launch'), (on) => save('usage_reminder_every_launch', on)),
     kv('File name template', null, h('span')),
     template('name', 'File name template'),

@@ -3,6 +3,9 @@
 
 const tauri = window.__TAURI__;
 
+/** macOS names things differently: ⌘ for Ctrl, the menu bar for the tray. */
+export const IS_MAC = navigator.platform.startsWith('Mac');
+
 export const invoke = (command, args) => tauri.core.invoke(command, args);
 export const listen = (event, handler) => tauri.event.listen(event, ({ payload }) => handler(payload));
 

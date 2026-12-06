@@ -1,7 +1,7 @@
 // Grab screen (mocks 01, 04, 05): paste or drop a link, preview it, pick
 // MP4 or MP3, grab.
 
-import { h, icon, invoke, thumb, clock, size, toggle, choice, toast, errorText } from './ui.js';
+import { h, icon, invoke, thumb, clock, size, toggle, choice, toast, errorText, IS_MAC } from './ui.js';
 
 const QUALITIES = [
   { value: '2160', content: ['2160p', h('em', {}, '4K')] },
@@ -12,7 +12,7 @@ const QUALITIES = [
   { value: '360', content: '360p' },
 ];
 const BITRATES = ['320', '256', '192', '128'];
-const PASTE_KEY = navigator.platform.startsWith('Mac') ? '⌘V' : 'Ctrl V';
+const PASTE_KEY = IS_MAC ? '⌘V' : 'Ctrl V';
 
 const state = {
   input: '',

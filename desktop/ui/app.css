@@ -241,7 +241,8 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 30px; letter-spac
 .tile .tm div span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tile .tm div span:last-child { flex: none; white-space: nowrap }
 .tile.missing { opacity: .55 }
-.wave { position: absolute; inset: auto 14px 14px 14px; height: 38px; display: flex; align-items: flex-end; gap: 3px; z-index: 2 }
+/* The right inset leaves room for the duration badge (up to H:MM:SS) so the bars never cover it. */
+.wave { position: absolute; inset: auto 86px 14px 14px; height: 38px; display: flex; align-items: flex-end; gap: 3px; z-index: 2 }
 .wave i { flex: 1; background: rgba(255,255,255,.85); border-radius: 2px }
 .tile:hover, .tile:focus-within { outline: 2px solid var(--ink); outline-offset: -1px }
 .hoverbar { position: absolute; inset: 0 0 auto 0; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 8px; background: rgba(14,19,27,.45); aspect-ratio: 16/9; opacity: 0; transition: opacity .15s var(--ease) }
