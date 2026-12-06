@@ -1,6 +1,7 @@
 //! The engine bundle: the external programs grab downloads and converts
 //! media with (spec §1.2).
 
+pub mod caps;
 pub mod command;
 pub mod locate;
 pub mod version;
