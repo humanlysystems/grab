@@ -14,10 +14,13 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
+ctrlc = { version = "3", features = ["termination"] }
 grabbr = { path = "../core", version = "0.0.1" }
+terminal_size = "0.4"
 
 [dev-dependencies]
 assert_cmd = "2"
 grabbr = { path = "../core", features = ["test-support"] }
 predicates = "3"
+serde_json = "1"
 tempfile = "3"

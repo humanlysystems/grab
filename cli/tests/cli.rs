@@ -488,6 +488,102 @@ mod with_fake_engine {
             .stderr(predicate::str::contains("done 1 · skipped 0 · failed 2"));
     }
 
+    fn json_events(stdout: &[u8]) -> Vec<serde_json::Value> {
+        std::str::from_utf8(stdout)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+
+    fn names_for(events: &[serde_json::Value], item: &str) -> Vec<String> {
+        events
+            .iter()
+            .filter(|event| event["item"] == item)
+            .map(|event| event["event"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn json_stream_follows_the_event_order() {
+        let (home, config, output) = ready_home();
+        let links = home.path().join("links.txt");
+        fs::write(
+            &links,
+            "not a link\nhttps://v.example/clip1\nhttps://v.example/secret\n",
+        )
+        .unwrap();
+        let result = grab_with(home.path(), &config, &output)
+            .arg("--json")
+            .arg(&links)
+            .assert()
+            .code(1)
+            .stderr(predicate::str::contains("done 1 · skipped 0 · failed 2"));
+        let events = json_events(&result.get_output().stdout);
+        assert!(events.iter().all(|event| event["v"] == 1));
+        assert!(
+            events
+                .iter()
+                .all(|event| event["ts"].as_str().unwrap().ends_with('Z'))
+        );
+
+        assert_eq!(names_for(&events, "1"), ["failed"]);
+        let invalid = events.iter().find(|event| event["item"] == "1").unwrap();
+        assert_eq!(invalid["code"], "invalid_source");
+
+        let clip = names_for(&events, "2");
+        assert_eq!(clip.first().map(String::as_str), Some("resolved"));
+        assert_eq!(clip.get(1).map(String::as_str), Some("started"));
+        assert_eq!(clip.last().map(String::as_str), Some("done"));
+        assert_eq!(clip.iter().filter(|name| *name == "done").count(), 1);
+        let done = events
+            .iter()
+            .find(|event| event["event"] == "done")
+            .unwrap();
+        let saved = output.join("Vimeo/Ana – Clip one [clip1].mp4");
+        assert_eq!(done["path"], saved.to_str().unwrap());
+
+        assert_eq!(names_for(&events, "3"), ["failed"]);
+        let summary = events.last().unwrap();
+        assert_eq!(summary["event"], "summary");
+        assert_eq!(summary["item"], serde_json::Value::Null);
+        assert_eq!(
+            (summary["done"].as_u64(), summary["failed"].as_u64()),
+            (Some(1), Some(2))
+        );
+    }
+
+    #[test]
+    fn dry_run_json_has_only_plan_events() {
+        let (home, config, output) = ready_home();
+        let result = grab_with(home.path(), &config, &output)
+            .args(["--dry-run", "--json", "https://v.example/clip1"])
+            .assert()
+            .code(0);
+        let events = json_events(&result.get_output().stdout);
+        let names: Vec<&str> = events
+            .iter()
+            .map(|event| event["event"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["resolved", "summary"]);
+        assert_eq!(events[1]["planned"], 1);
+        assert_eq!(
+            (events[1]["done"].as_u64(), events[1]["bytes"].as_u64()),
+            (Some(0), Some(0))
+        );
+        assert!(!output.exists());
+    }
+
+    #[test]
+    fn usage_error_after_resolution_writes_no_json() {
+        let (home, config, output) = ready_home();
+        grab_with(home.path(), &config, &output)
+            .args(["--json", "--trim", "1-5", "https://v.example/album"])
+            .assert()
+            .code(2)
+            .stdout("");
+    }
+
     #[test]
     fn dry_run_plans_without_writing() {
         let (home, config, output) = ready_home();

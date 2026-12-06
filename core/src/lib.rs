@@ -16,6 +16,7 @@ pub mod datalock;
 pub mod engine;
 pub mod error;
 pub mod events;
+pub mod events_json;
 pub mod exit;
 pub mod extract;
 pub mod format;

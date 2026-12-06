@@ -1,21 +1,73 @@
-//! Human output on stderr in line mode (spec §8.4): results, warnings,
-//! dry-run plan lines and the summary, one line each.
+//! Human output on stderr (spec §8.4). Line mode writes results, warnings,
+//! dry-run plan lines and the summary, one line each. Live mode adds one
+//! status line per active item below them, redrawn in place.
 
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::Mutex;
 
-use grabbr::events::{Event, EventSink, ItemId, ResolvedEvent, SkipReason, Summary};
+use grabbr::events::{ConvertStep, Event, EventSink, ItemId, ResolvedEvent, SkipReason, Summary};
+use grabbr::extract::TransferProgress;
 
 #[derive(Debug, Clone, Copy)]
 pub struct RenderOptions {
     pub quiet: bool,
     pub verbose: bool,
     pub dry_run: bool,
+    /// `None` is line mode.
+    pub live: Option<LiveOptions>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct LiveOptions {
+    pub color: bool,
+    /// Terminal width in columns, read before every redraw so a resized
+    /// window is followed.
+    pub width: fn() -> Option<usize>,
+}
+
+const FALLBACK_WIDTH: usize = 80;
+
+const GREEN: &str = "\x1b[32m";
+const RED: &str = "\x1b[31m";
+const YELLOW: &str = "\x1b[33m";
+const DIM: &str = "\x1b[2m";
+const RESET: &str = "\x1b[0m";
+
+/// The writer and the status lines currently drawn below the results.
+struct Screen<'a> {
+    stderr: &'a mut (dyn Write + Send),
+    active: Vec<(ItemId, String)>,
+    /// Status lines on screen now, erased before anything else is written.
+    drawn: usize,
+}
+
+impl Screen<'_> {
+    fn erase(&mut self) {
+        if self.drawn > 0 {
+            // Back to the first status line, then clear to the end of the screen.
+            let _ = write!(self.stderr, "\x1b[{}F\x1b[J", self.drawn);
+            self.drawn = 0;
+        }
+    }
+
+    fn redraw(&mut self, live: &LiveOptions) {
+        // One column is left free: writing the last column makes some
+        // terminals wrap, which would break the cursor-up count.
+        let columns = (live.width)()
+            .unwrap_or(FALLBACK_WIDTH)
+            .saturating_sub(1)
+            .max(1);
+        for (_, status) in &self.active {
+            let _ = writeln!(self.stderr, "{}", truncate(status, columns));
+        }
+        self.drawn = self.active.len();
+        let _ = self.stderr.flush();
+    }
 }
 
 pub struct LineRenderer<'a> {
-    stderr: Mutex<&'a mut (dyn Write + Send)>,
+    screen: Mutex<Screen<'a>>,
     options: RenderOptions,
     /// Titles by item, so later lines can name their item.
     titles: Mutex<HashMap<ItemId, String>>,
@@ -24,23 +76,72 @@ pub struct LineRenderer<'a> {
 impl<'a> LineRenderer<'a> {
     pub fn new(stderr: &'a mut (dyn Write + Send), options: RenderOptions) -> Self {
         Self {
-            stderr: Mutex::new(stderr),
+            screen: Mutex::new(Screen {
+                stderr,
+                active: Vec::new(),
+                drawn: 0,
+            }),
             options,
             titles: Mutex::new(HashMap::new()),
         }
     }
 
     pub fn warning(&self, message: &str) {
-        self.line(&format!("warning: {message}"));
+        self.line(&format!("{} {message}", self.paint(YELLOW, "warning:")));
     }
 
     fn line(&self, text: &str) {
-        let mut stderr = self
-            .stderr
-            .lock()
-            .expect("no writer panics while holding the lock");
+        self.finish(None, text);
+    }
+
+    /// Writes a permanent line; in live mode the item's status line goes
+    /// away and the remaining ones are drawn again below it.
+    fn finish(&self, item: Option<ItemId>, text: &str) {
+        let mut screen = self.lock_screen();
+        screen.erase();
+        if let Some(item) = item {
+            screen.active.retain(|(active, _)| *active != item);
+        }
         // A closed stderr must not stop the run.
-        let _ = writeln!(stderr, "{text}");
+        let _ = writeln!(screen.stderr, "{text}");
+        match &self.options.live {
+            Some(live) => screen.redraw(live),
+            None => {
+                let _ = screen.stderr.flush();
+            }
+        }
+    }
+
+    /// Live mode only: replaces the item's status line.
+    fn status(&self, item: ItemId, text: impl FnOnce(&str) -> String) {
+        let Some(live) = &self.options.live else {
+            return;
+        };
+        if self.options.quiet {
+            return;
+        }
+        let status = text(&self.title(item).unwrap_or_default());
+        let mut screen = self.lock_screen();
+        screen.erase();
+        match screen.active.iter_mut().find(|(active, _)| *active == item) {
+            Some((_, current)) => *current = status,
+            None => screen.active.push((item, status)),
+        }
+        screen.redraw(live);
+    }
+
+    fn lock_screen(&self) -> std::sync::MutexGuard<'_, Screen<'a>> {
+        self.screen
+            .lock()
+            .expect("no writer panics while holding the lock")
+    }
+
+    /// Colour only in live mode and only when allowed (spec §8.4).
+    fn paint(&self, colour: &str, text: &str) -> String {
+        match self.options.live {
+            Some(live) if live.color => format!("{colour}{text}{RESET}"),
+            _ => text.to_owned(),
+        }
     }
 
     fn title(&self, item: ItemId) -> Option<String> {
@@ -57,10 +158,11 @@ impl<'a> LineRenderer<'a> {
             .lock()
             .expect("no writer panics while holding the lock")
             .insert(event.item, event.title.to_owned());
-        if self.options.dry_run && !self.options.quiet {
-            if let Some(path) = event.path {
-                self.line(&plan_line(event, &path.display().to_string()));
-            }
+        if self.options.dry_run
+            && !self.options.quiet
+            && let Some(path) = event.path
+        {
+            self.line(&plan_line(event, &path.display().to_string()));
         }
     }
 }
@@ -70,7 +172,16 @@ impl EventSink for LineRenderer<'_> {
         let quiet = self.options.quiet;
         match event {
             Event::Resolved(resolved) => self.resolved(resolved),
-            Event::Done { path, trim, .. } if !quiet => {
+            Event::Started { item } => self.status(*item, |title| format!("{title} · starting")),
+            Event::Progress { item, progress } => {
+                self.status(*item, |title| progress_status(title, progress));
+            }
+            Event::Converting { item, step, .. } => {
+                self.status(*item, |title| format!("{title} · {}", step_text(*step)));
+            }
+            Event::Done {
+                item, path, trim, ..
+            } if !quiet => {
                 let trimmed = trim.map_or_else(String::new, |trim| {
                     format!(
                         " (trimmed to {}–{})",
@@ -78,7 +189,12 @@ impl EventSink for LineRenderer<'_> {
                         clock(trim.end_s)
                     )
                 });
-                self.line(&format!("✓ saved {}{trimmed}", path.display()));
+                let text = format!(
+                    "{} saved {}{trimmed}",
+                    self.paint(GREEN, "✓"),
+                    path.display()
+                );
+                self.finish(Some(*item), &text);
             }
             Event::Skipped { item, reason } if !quiet => {
                 let name = self.title(*item).unwrap_or_default();
@@ -89,7 +205,8 @@ impl EventSink for LineRenderer<'_> {
                 if self.options.dry_run {
                     self.line(&format!("{name} · skip: {reason}"));
                 } else {
-                    self.line(&format!("↷ skipped ({reason}) {name}"));
+                    let mark = self.paint(DIM, "↷");
+                    self.finish(Some(*item), &format!("{mark} skipped ({reason}) {name}"));
                 }
             }
             Event::Failed {
@@ -105,7 +222,8 @@ impl EventSink for LineRenderer<'_> {
                 if self.options.dry_run && !quiet {
                     self.line(&format!("fail: {} · {message}", failure.code));
                 } else {
-                    self.line(&format!("✗ failed: {message}"));
+                    let mark = self.paint(RED, "✗ failed:");
+                    self.finish(*item, &format!("{mark} {message}"));
                 }
             }
             Event::Warning { item, message } => match item.and_then(|item| self.title(item)) {
@@ -117,6 +235,53 @@ impl EventSink for LineRenderer<'_> {
             }
             Event::Summary(summary) => self.line(&summary_line(summary, self.options.dry_run)),
             _ => {}
+        }
+    }
+}
+
+/// `<title> · <pct>% · <done>/<total> · <speed> · <eta>`; parts that are
+/// not known yet are left out.
+fn progress_status(title: &str, progress: &TransferProgress) -> String {
+    let mut status = title.to_owned();
+    match progress.total_bytes.filter(|total| *total > 0) {
+        Some(total) => {
+            let percent = (progress.bytes.saturating_mul(100) / total).min(100);
+            status.push_str(&format!(
+                " · {percent}% · {}/{}",
+                size(progress.bytes),
+                size(total)
+            ));
+        }
+        None => status.push_str(&format!(" · {}", size(progress.bytes))),
+    }
+    status.push_str(&format!(" · {}/s", size(progress.speed_bps)));
+    if let Some(eta) = progress.eta_s {
+        status.push_str(&format!(" · {}", clock(eta)));
+    }
+    status
+}
+
+fn step_text(step: ConvertStep) -> &'static str {
+    match step {
+        ConvertStep::Merge => "merging",
+        ConvertStep::Mp3 => "converting → mp3",
+        ConvertStep::Trim => "trimming",
+        ConvertStep::Normalize => "normalizing",
+        ConvertStep::Subs => "adding subtitles",
+        ConvertStep::Tags => "tagging",
+    }
+}
+
+/// Cuts `text` to `columns` characters, ending in `…` when cut.
+fn truncate(text: &str, columns: usize) -> std::borrow::Cow<'_, str> {
+    match text.char_indices().nth(columns) {
+        None => text.into(),
+        Some(_) => {
+            let keep = text
+                .char_indices()
+                .nth(columns - 1)
+                .map_or(text.len(), |(index, _)| index);
+            format!("{}…", &text[..keep]).into()
         }
     }
 }
@@ -208,6 +373,7 @@ mod tests {
         quiet: false,
         verbose: false,
         dry_run: false,
+        live: None,
     };
 
     fn resolved<'a>(path: Option<&'a Path>) -> Event<'a> {
@@ -340,6 +506,81 @@ mod tests {
             }],
         );
         assert_eq!(output, "[engine] [youtube] x\n");
+    }
+
+    fn twenty_columns() -> Option<usize> {
+        Some(20)
+    }
+
+    #[test]
+    fn live_mode_redraws_status_lines_below_results() {
+        let live = RenderOptions {
+            live: Some(LiveOptions {
+                color: false,
+                width: twenty_columns,
+            }),
+            ..NORMAL
+        };
+        let progress = TransferProgress {
+            bytes: 512,
+            total_bytes: Some(1024),
+            speed_bps: 2048,
+            eta_s: Some(1.0),
+        };
+        let output = render(
+            live,
+            &[
+                resolved(Some(Path::new("/m/a.mp4"))),
+                Event::Started { item: 1 },
+                Event::Progress { item: 1, progress },
+                Event::Done {
+                    item: 1,
+                    path: Path::new("/m/a.mp4"),
+                    bytes: 1,
+                    trim: None,
+                },
+            ],
+        );
+        assert_eq!(
+            output,
+            "Morning light · st…\n\
+             \x1b[1F\x1b[JMorning light · 50…\n\
+             \x1b[1F\x1b[J✓ saved /m/a.mp4\n"
+        );
+    }
+
+    #[test]
+    fn colour_only_when_allowed() {
+        let coloured = RenderOptions {
+            live: Some(LiveOptions {
+                color: true,
+                width: twenty_columns,
+            }),
+            ..NORMAL
+        };
+        let output = render(
+            coloured,
+            &[Event::Warning {
+                item: None,
+                message: "x",
+            }],
+        );
+        assert_eq!(output, "\x1b[33mwarning:\x1b[0m x\n");
+        let plain = render(
+            NORMAL,
+            &[Event::Warning {
+                item: None,
+                message: "x",
+            }],
+        );
+        assert_eq!(plain, "warning: x\n");
+    }
+
+    #[test]
+    fn truncation_keeps_short_text_and_marks_cuts() {
+        assert_eq!(truncate("abc", 3), "abc");
+        assert_eq!(truncate("abcd", 3), "ab…");
+        assert_eq!(truncate("äöüß", 2), "ä…");
     }
 
     #[test]

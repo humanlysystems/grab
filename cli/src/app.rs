@@ -15,6 +15,7 @@ use grabbr::engine::github::GithubReleases;
 use grabbr::engine::install::{UpdateOutcome, UpdateRequest, update_yt_dlp};
 use grabbr::engine::locate::engine_dir;
 use grabbr::engine::update::{UpdateError, YT_DLP_PUBLIC_KEY, current_asset_name};
+use grabbr::events::EventSink;
 use grabbr::exit::ExitStatus;
 use grabbr::extract::ytdlp::YtDlp;
 use grabbr::locations::{self, Locations};
@@ -27,7 +28,8 @@ use grabbr::source::{
 use grabbr::terms::{self, TERMS_PROMPT, TERMS_REMINDER, TERMS_TEXT, TERMS_VERSION};
 
 use crate::args::Cli;
-use crate::render::{LineRenderer, RenderOptions};
+use crate::json::{Both, JsonLines};
+use crate::render::{LineRenderer, LiveOptions, RenderOptions};
 
 /// Process streams and terminal facts, injected so tests can drive `run`.
 pub struct Io<'a> {
@@ -36,6 +38,12 @@ pub struct Io<'a> {
     pub stderr: &'a mut (dyn Write + Send),
     pub stdin_is_terminal: bool,
     pub stderr_is_terminal: bool,
+    /// stderr is a terminal that understands cursor movement (live mode).
+    pub stderr_is_live: bool,
+    /// `NO_COLOR` is set to a non-empty value.
+    pub no_color_env: bool,
+    /// Set by Ctrl-C or SIGTERM.
+    pub cancel: &'a CancelFlag,
 }
 
 /// A run that ends early. `message` is printed as `grab: <message>`.
@@ -170,22 +178,36 @@ fn download(
 ) -> Result<ExitStatus, Failure> {
     let cli = options.cli;
     let settings = options.settings;
-    let cancel = CancelFlag::new();
+    let cancel = io.cancel;
     let extractor = YtDlp::new(engine.clone(), settings.retries, env_var);
+    let live = io.stderr_is_live.then_some(LiveOptions {
+        color: !cli.no_color && !io.no_color_env,
+        width: stderr_width,
+    });
     let renderer = LineRenderer::new(
         &mut *io.stderr,
         RenderOptions {
             quiet: cli.quiet,
             verbose: cli.verbose,
             dry_run: cli.dry_run,
+            live,
         },
     );
+    let json = cli.json.then(|| JsonLines::new(&mut *io.stdout));
+    let both;
+    let sink: &dyn EventSink = match &json {
+        Some(json) => {
+            both = Both(&renderer, json);
+            &both
+        }
+        None => &renderer,
+    };
 
     // Phase 4: resolution. Warnings go to stderr as they are found.
     let resolve_options = ResolveOptions {
         items: cli.items.as_ref(),
         jobs: settings.jobs,
-        cancel: &cancel,
+        cancel,
     };
     let queue = resolve_sources(&extractor, &sources, &resolve_options, &mut |warning| {
         renderer.warning(&warning);
@@ -202,10 +224,12 @@ fn download(
         data_dir: options.data_dir,
         engine: &engine,
         read_env: env_var,
-        cancel: &cancel,
+        cancel,
     };
-    let summary = execute(&extractor, queue, &run_options, &renderer);
-    Ok(exit_status(&summary, &cancel))
+    // Resolution emits no events, so JSON lines start only here, after the
+    // phase 5 check (spec §3.5: nothing is written when it fails).
+    let summary = execute(&extractor, queue, &run_options, sink);
+    Ok(exit_status(&summary, cancel))
 }
 
 /// Spec §11.1. Every check runs and is reported, so a bad config never hides
@@ -258,6 +282,10 @@ fn run_doctor(cli: &Cli, locations: &Locations, io: &mut Io<'_>) -> ExitStatus {
 }
 
 /// The process environment, read only where engine lookup needs it.
+fn stderr_width() -> Option<usize> {
+    terminal_size::terminal_size_of(std::io::stderr()).map(|(width, _)| usize::from(width.0))
+}
+
 fn env_var(name: &str) -> Option<std::ffi::OsString> {
     std::env::var_os(name)
 }
@@ -428,12 +456,16 @@ mod tests {
         let mut stdin = Cursor::new(input.as_bytes().to_vec());
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
+        let cancel = CancelFlag::new();
         let mut io = Io {
             stdin: &mut stdin,
             stdout: &mut stdout,
             stderr: &mut stderr,
             stdin_is_terminal: true,
             stderr_is_terminal: true,
+            stderr_is_live: false,
+            no_color_env: false,
+            cancel: &cancel,
         };
         let result = check_terms(request, &mut io);
         (result, String::from_utf8(stderr).unwrap())
