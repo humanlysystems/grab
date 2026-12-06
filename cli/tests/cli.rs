@@ -405,6 +405,59 @@ mod with_fake_engine {
     }
 
     #[test]
+    fn second_run_skips_items_in_the_library() {
+        let (home, config, output) = ready_home();
+        let run = || {
+            let mut command = grab_with(home.path(), &config, &output);
+            command.arg("https://v.example/clip1");
+            command
+        };
+        run().assert().code(0);
+        run()
+            .assert()
+            .code(0)
+            .stderr(predicate::str::contains("↷ skipped (in library) Clip one"));
+        // Deleting the file does not matter: the library still lists it.
+        fs::remove_dir_all(&output).unwrap();
+        run()
+            .assert()
+            .code(0)
+            .stderr(predicate::str::contains("in library"));
+        run()
+            .arg("--no-skip-existing")
+            .assert()
+            .code(0)
+            .stderr(predicate::str::contains("✓ saved"));
+    }
+
+    #[test]
+    fn overwrite_replaces_an_existing_file() {
+        let (home, config, output) = ready_home();
+        let target = output.join("Vimeo/Ana – Clip one [clip1].mp4");
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(&target, b"old").unwrap();
+        grab_with(home.path(), &config, &output)
+            .args(["--overwrite", "https://v.example/clip1"])
+            .assert()
+            .code(0);
+        assert_eq!(fs::read(&target).unwrap(), b"media");
+    }
+
+    #[test]
+    fn symbolic_link_in_the_way_fails_the_item() {
+        let (home, config, output) = ready_home();
+        let elsewhere = tempfile::tempdir().unwrap();
+        fs::create_dir_all(&output).unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), output.join("Vimeo")).unwrap();
+        grab_with(home.path(), &config, &output)
+            .arg("https://v.example/clip1")
+            .assert()
+            .code(1)
+            .stderr(predicate::str::contains("symbolic link"));
+        assert!(fs::read_dir(elsewhere.path()).unwrap().next().is_none());
+    }
+
+    #[test]
     fn trim_with_two_items_is_a_usage_error() {
         let (home, config, output) = ready_home();
         grab_with(home.path(), &config, &output)

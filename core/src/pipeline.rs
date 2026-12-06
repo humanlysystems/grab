@@ -3,14 +3,16 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::cancel::CancelFlag;
+use crate::datalock::rfc3339_millis;
 use crate::events::{ConvertStep, Event, EventSink, ItemId, TrimReport};
 use crate::extract::{
     Extractor, TransferObserver, TransferProgress, TransferRequest, TransferredFiles,
 };
 use crate::format::Format;
+use crate::library::{self, LibraryEntry, TrimRecord};
 use crate::media::{FailureCode, ItemFailure};
 use crate::paths::{install, write_failure};
 use crate::process::{
@@ -18,10 +20,14 @@ use crate::process::{
     keyframe_probe_arguments, loudness_measure_arguments, mp3_arguments, mp4_arguments,
     parse_keyframes,
 };
+use crate::recipe::OutputRecipe;
 use crate::resolve::ResolvedItem;
 use crate::select::{SubtitlePlan, largest_thumbnail};
 use crate::settings::Settings;
 
+/// Written into a work folder each time a run uses it; its time is the
+/// folder's last use for the 7-day cleanup.
+pub const WORK_USED_MARKER: &str = ".used";
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 const THUMBNAIL_LIMIT_BYTES: u64 = 32 * 1024 * 1024;
 const THUMBNAIL_TIMEOUT: Duration = Duration::from_secs(60);
@@ -61,6 +67,10 @@ pub struct ItemContext<'a> {
     pub ffmpeg: Ffmpeg<'a>,
     pub settings: &'a Settings,
     pub work_root: &'a Path,
+    /// The download folder; folders below it are created by grab.
+    pub output_root: &'a Path,
+    pub data_dir: &'a Path,
+    pub recipe: &'a OutputRecipe,
     pub rate_limit: Option<u64>,
     pub sink: &'a dyn EventSink,
     pub cancel: &'a CancelFlag,
@@ -76,25 +86,53 @@ pub enum ItemOutcome {
 /// Runs one item and reports its terminal event.
 pub fn run_item(context: &ItemContext<'_>, job: &ItemJob) -> ItemOutcome {
     context.sink.emit(&Event::Started { item: job.id });
-    match work(context, job) {
-        Ok((bytes, trim)) => {
-            context.sink.emit(&Event::Done {
-                item: job.id,
-                path: &job.final_path,
-                bytes,
-                trim,
-            });
-            ItemOutcome::Done { bytes }
-        }
-        Err(failure) => {
-            context.sink.emit(&Event::Failed {
-                item: Some(job.id),
-                url: Some(&job.item.info.url),
-                failure: &failure,
-                path: None,
-            });
-            ItemOutcome::Failed(failure.code)
-        }
+    let failed = |failure: &ItemFailure, path: Option<&Path>| {
+        context.sink.emit(&Event::Failed {
+            item: Some(job.id),
+            url: Some(&job.item.info.url),
+            failure,
+            path,
+        });
+        ItemOutcome::Failed(failure.code)
+    };
+    let (bytes, trim) = match work(context, job) {
+        Ok(finished) => finished,
+        Err(failure) => return failed(&failure, None),
+    };
+    // Done only once the library knows the file (spec §5.5 step 6); the
+    // installed file stays where it is when recording fails.
+    if let Err(error) = library::record(context.data_dir, library_entry(context, job, bytes)) {
+        let failure = ItemFailure::new(FailureCode::LibraryError, error.to_string());
+        return failed(&failure, Some(&job.final_path));
+    }
+    context.sink.emit(&Event::Done {
+        item: job.id,
+        path: &job.final_path,
+        bytes,
+        trim,
+    });
+    ItemOutcome::Done { bytes }
+}
+
+fn library_entry(context: &ItemContext<'_>, job: &ItemJob, bytes: u64) -> LibraryEntry {
+    let recipe = context.recipe;
+    let info = &job.item.info;
+    // copy: the entry is written once per finished item
+    LibraryEntry {
+        platform: info.platform().as_str().to_owned(),
+        id: info.id.clone(),
+        format: recipe.format.extension().to_owned(),
+        quality: recipe.quality.clone(),
+        trim: recipe
+            .trim_ms
+            .map(|(start_ms, end_ms)| TrimRecord { start_ms, end_ms }),
+        subs: recipe.subs.clone(),
+        normalize: recipe.normalize,
+        path: job.final_path.clone(),
+        title: info.title.clone(),
+        uploader: info.uploader.clone(),
+        bytes,
+        added: rfc3339_millis(SystemTime::now()),
     }
 }
 
@@ -102,8 +140,7 @@ fn work(
     context: &ItemContext<'_>,
     job: &ItemJob,
 ) -> Result<(u64, Option<TrimReport>), ItemFailure> {
-    let work_dir = context.work_root.join(&job.work_key);
-    fs::create_dir_all(&work_dir).map_err(|error| write_failure(&error, &work_dir))?;
+    let work_dir = prepare_work_dir(context, job)?;
     let files = transfer(context, job, &work_dir)?;
     check_cancel(context.cancel)?;
     let cover = if context.settings.thumbnail {
@@ -118,12 +155,49 @@ fn work(
         Format::Mp3 => make_mp3(context, job, &files, cover.as_deref(), &output)?,
     };
     check_cancel(context.cancel)?;
-    install(&output, &job.final_path)?;
+    install(
+        &output,
+        context.output_root,
+        &job.final_path,
+        context.settings.overwrite,
+    )?;
     let bytes = fs::metadata(&job.final_path).map_or(0, |metadata| metadata.len());
-    // The work directory only holds inputs now; a leftover is cleaned up
-    // by the next run's age check.
+    // The work folder only holds inputs now; a leftover is removed by a
+    // later run's age check.
     let _ = fs::remove_dir_all(&work_dir);
     Ok((bytes, trim))
+}
+
+/// The item's work folder (spec §8.6). A partial download of the same item
+/// made with other streams or settings cannot be resumed and is discarded.
+fn prepare_work_dir(context: &ItemContext<'_>, job: &ItemJob) -> Result<PathBuf, ItemFailure> {
+    let item_prefix = job
+        .work_key
+        .split_once('-')
+        .map_or(job.work_key.as_str(), |(item, _)| item);
+    if let Ok(folders) = fs::read_dir(context.work_root) {
+        for folder in folders.flatten() {
+            let name = folder.file_name();
+            let name = name.to_string_lossy();
+            let same_item = name
+                .split_once('-')
+                .is_some_and(|(item, _)| item == item_prefix);
+            if same_item && name != job.work_key {
+                warn(
+                    context,
+                    job.id,
+                    "discarding a partial download made with other streams or settings",
+                );
+                // A folder that cannot be removed is retried by the age check.
+                let _ = fs::remove_dir_all(folder.path());
+            }
+        }
+    }
+    let work_dir = context.work_root.join(&job.work_key);
+    fs::create_dir_all(&work_dir).map_err(|error| write_failure(&error, &work_dir))?;
+    let marker = work_dir.join(WORK_USED_MARKER);
+    fs::write(&marker, b"").map_err(|error| write_failure(&error, &marker))?;
+    Ok(work_dir)
 }
 
 fn check_cancel(cancel: &CancelFlag) -> Result<(), ItemFailure> {
@@ -160,6 +234,7 @@ fn transfer(
         id: job.id,
         sink: context.sink,
         last_progress: None,
+        warned_no_resume: false,
     };
     context
         .extractor
@@ -171,6 +246,7 @@ struct EventObserver<'a> {
     id: ItemId,
     sink: &'a dyn EventSink,
     last_progress: Option<Instant>,
+    warned_no_resume: bool,
 }
 
 impl TransferObserver for EventObserver<'_> {
@@ -189,6 +265,13 @@ impl TransferObserver for EventObserver<'_> {
     }
 
     fn engine_line(&mut self, line: &str) {
+        if line.contains("Unable to resume") && !self.warned_no_resume {
+            self.warned_no_resume = true;
+            self.sink.emit(&Event::Warning {
+                item: Some(self.id),
+                message: "the site does not allow resuming; the transfer restarts",
+            });
+        }
         self.sink.emit(&Event::EngineLine {
             item: Some(self.id),
             line,

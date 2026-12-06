@@ -12,6 +12,7 @@
 
 pub mod cancel;
 pub mod config;
+pub mod datalock;
 pub mod engine;
 pub mod error;
 pub mod events;
@@ -19,12 +20,14 @@ pub mod exit;
 pub mod extract;
 pub mod format;
 pub mod items;
+pub mod library;
 pub mod locations;
 pub mod media;
 pub mod paths;
 pub mod pipeline;
 pub mod process;
 pub mod recipe;
+pub mod reserve;
 pub mod resolve;
 pub mod run;
 pub mod run_control;

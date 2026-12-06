@@ -3,24 +3,29 @@
 //! `--jobs` workers.
 
 use std::collections::HashSet;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::cancel::CancelFlag;
+use crate::datalock::{DataLock, RunMarker};
 use crate::engine::check::Engine;
 use crate::events::{Event, EventSink, ItemId, ResolvedEvent, SkipReason, Summary};
 use crate::exit::ExitStatus;
 use crate::extract::Extractor;
 use crate::extract::ytdlp::EnvReader;
 use crate::format::{Format, VideoQuality};
+use crate::library::Library;
 use crate::media::{FailureCode, ItemFailure};
-use crate::paths::{exists, first_free_path, item_base_dir};
+use crate::paths::{Occupant, choose_path, item_base_dir, occupant_on_disk};
+use crate::pipeline::WORK_USED_MARKER;
 use crate::pipeline::{ItemContext, ItemJob, ItemOutcome, run_item};
 use crate::process::{Bounds, Ffmpeg};
 use crate::recipe::{OutputRecipe, work_key};
+use crate::reserve::Reservations;
 use crate::resolve::{QueueItem, QueueState, ResolvedItem};
 use crate::select::{Selection, plan_subtitles, select_mp3, select_mp4};
 use crate::settings::Settings;
@@ -28,6 +33,7 @@ use crate::template::{CollectionPosition, TemplateValues};
 use crate::trim::TrimSpec;
 
 const WORK_DIR_NAME: &str = "work";
+const WORK_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 pub struct RunOptions<'a> {
     pub settings: &'a Settings,
@@ -65,9 +71,32 @@ pub fn execute(
 ) -> Summary {
     let started = Instant::now();
     let mut tally = Tally::default();
-    let jobs = plan_queue(queue, options, sink, &mut tally);
+    let shared = SharedState::open(options, sink);
+    let library = load_library(options, sink);
+    let recipe = OutputRecipe::new(options.settings, options.trim);
+    let jobs = {
+        // Planning and reserving happen under one lock, so two runs never
+        // pick the same free path.
+        let _lock = shared.lock(options.data_dir);
+        let mut reservations = Reservations::load(options.data_dir);
+        let held_elsewhere = reservations.held_by_others(shared.run_id());
+        let planning = Planning {
+            options,
+            recipe: &recipe,
+            output_dir: &output_root(options.settings),
+            library: library.as_ref(),
+            held_elsewhere: &held_elsewhere,
+        };
+        let jobs = planning.plan_queue(queue, sink, &mut tally);
+        if let Some(marker) = &shared.marker {
+            reservations.add(marker.id(), jobs.iter().map(|job| job.final_path.clone()));
+            save_reservations(&reservations, options.data_dir, sink);
+        }
+        jobs
+    };
     if !options.dry_run {
-        work_through(extractor, &jobs, options, sink, &mut tally);
+        work_through(extractor, &jobs, options, &recipe, sink, &mut tally);
+        shared.release(options.data_dir, sink);
     }
     let summary = Summary {
         elapsed_s: started.elapsed().as_secs_f64(),
@@ -75,6 +104,110 @@ pub fn execute(
     };
     sink.emit(&Event::Summary(summary));
     summary
+}
+
+fn output_root(settings: &Settings) -> PathBuf {
+    std::path::absolute(settings.output_dir())
+        .unwrap_or_else(|_| settings.output_dir().to_path_buf())
+}
+
+fn run_warning(sink: &dyn EventSink, message: &str) {
+    sink.emit(&Event::Warning {
+        item: None,
+        message,
+    });
+}
+
+/// `None` turns library skipping off: by flag, or because the index cannot
+/// be read (a warning; finished items then fail to record).
+fn load_library(options: &RunOptions<'_>, sink: &dyn EventSink) -> Option<Library> {
+    if !options.settings.skip_existing {
+        return None;
+    }
+    match Library::load(options.data_dir) {
+        Ok(library) => Some(library),
+        Err(error) => {
+            run_warning(
+                sink,
+                &format!("{error}; nothing is skipped as already downloaded"),
+            );
+            None
+        }
+    }
+}
+
+fn save_reservations(reservations: &Reservations, data_dir: &Path, sink: &dyn EventSink) {
+    if let Err(error) = reservations.save(data_dir) {
+        run_warning(
+            sink,
+            &format!("cannot reserve paths for other runs to see: {error}"),
+        );
+    }
+}
+
+/// The run's presence in the data directory. A dry run writes nothing, so
+/// it has no marker and takes no lock (spec §8.3).
+struct SharedState {
+    marker: Option<RunMarker>,
+}
+
+impl SharedState {
+    fn open(options: &RunOptions<'_>, sink: &dyn EventSink) -> Self {
+        if options.dry_run {
+            return Self { marker: None };
+        }
+        remove_old_work(&options.data_dir.join(WORK_DIR_NAME));
+        match RunMarker::create(options.data_dir) {
+            Ok(marker) => Self {
+                marker: Some(marker),
+            },
+            Err(error) => {
+                run_warning(sink, &format!("cannot coordinate with other runs: {error}"));
+                Self { marker: None }
+            }
+        }
+    }
+
+    fn run_id(&self) -> &str {
+        self.marker.as_ref().map_or("", RunMarker::id)
+    }
+
+    /// Without a marker there is nothing shared to protect.
+    fn lock(&self, data_dir: &Path) -> Option<DataLock> {
+        self.marker
+            .as_ref()
+            .and_then(|_| DataLock::acquire(data_dir).ok())
+    }
+
+    fn release(&self, data_dir: &Path, sink: &dyn EventSink) {
+        let Some(marker) = &self.marker else { return };
+        let _lock = self.lock(data_dir);
+        let mut reservations = Reservations::load(data_dir);
+        reservations.release_run(marker.id());
+        save_reservations(&reservations, data_dir, sink);
+    }
+}
+
+/// Work folders not used for 7 days are deleted (spec §8.6). A folder's
+/// last use is the time of its marker file, else of the folder itself.
+fn remove_old_work(work_root: &Path) {
+    let Ok(folders) = fs::read_dir(work_root) else {
+        return;
+    };
+    let now = SystemTime::now();
+    for folder in folders.flatten() {
+        let path = folder.path();
+        let last_used = fs::metadata(path.join(WORK_USED_MARKER))
+            .or_else(|_| fs::metadata(&path))
+            .and_then(|metadata| metadata.modified());
+        let unused_for = last_used
+            .ok()
+            .and_then(|time| now.duration_since(time).ok());
+        if unused_for.is_some_and(|age| age > WORK_MAX_AGE) {
+            // Best effort: a folder that cannot be removed is tried again next run.
+            let _ = fs::remove_dir_all(&path);
+        }
+    }
 }
 
 /// Exit status of phase 6 (spec §12).
@@ -106,6 +239,11 @@ impl Tally {
     }
 }
 
+fn skip(sink: &dyn EventSink, tally: &mut Tally, id: ItemId, reason: SkipReason) {
+    sink.emit(&Event::Skipped { item: id, reason });
+    tally.summary.skipped += 1;
+}
+
 fn fail(
     sink: &dyn EventSink,
     tally: &mut Tally,
@@ -120,61 +258,6 @@ fn fail(
         path: None,
     });
     tally.record(ItemOutcome::Failed(failure.code));
-}
-
-/// Plans every item in queue order. Paths are planned one after another,
-/// so an earlier item's path counts as taken for later ones (spec §5.5).
-fn plan_queue(
-    queue: Vec<QueueItem>,
-    options: &RunOptions<'_>,
-    sink: &dyn EventSink,
-    tally: &mut Tally,
-) -> Vec<ItemJob> {
-    let recipe = OutputRecipe::new(options.settings, options.trim);
-    let output_dir = std::path::absolute(options.settings.output_dir())
-        .unwrap_or_else(|_| options.settings.output_dir().to_path_buf());
-    let mut reserved: HashSet<PathBuf> = HashSet::new();
-    let mut jobs = Vec::new();
-    for QueueItem { id, url, state } in queue {
-        match state {
-            QueueState::Failed(failure) => fail(sink, tally, id, url.as_deref(), &failure),
-            QueueState::Duplicate(item) => {
-                let quality = select(options.settings, &item).map_or_else(
-                    |_| requested_quality(options.settings),
-                    |selection| selection.quality_label,
-                );
-                sink.emit(&Event::Resolved(resolved_event(
-                    id,
-                    &item,
-                    options.settings,
-                    &quality,
-                    None,
-                    None,
-                )));
-                sink.emit(&Event::Skipped {
-                    item: id,
-                    reason: SkipReason::Duplicate,
-                });
-                tally.summary.skipped += 1;
-            }
-            QueueState::Ready(item) => {
-                let planning = Planning {
-                    options,
-                    recipe: &recipe,
-                    output_dir: &output_dir,
-                };
-                match planning.plan_item(id, *item, &mut reserved, sink) {
-                    Ok(job) if options.dry_run => {
-                        drop(job);
-                        tally.summary.planned += 1;
-                    }
-                    Ok(job) => jobs.push(job),
-                    Err((url, failure)) => fail(sink, tally, id, Some(&url), &failure),
-                }
-            }
-        }
-    }
-    jobs
 }
 
 fn requested_quality(settings: &Settings) -> String {
@@ -224,9 +307,54 @@ struct Planning<'a> {
     options: &'a RunOptions<'a>,
     recipe: &'a OutputRecipe,
     output_dir: &'a Path,
+    /// `None` when skipping is off.
+    library: Option<&'a Library>,
+    held_elsewhere: &'a HashSet<PathBuf>,
+}
+
+/// How planning ended for one item.
+enum PlanResult {
+    Job(Box<ItemJob>),
+    InLibrary,
+    Failed(String, ItemFailure),
 }
 
 impl Planning<'_> {
+    /// Plans every item in queue order. Paths are planned one after
+    /// another, so an earlier item's path counts as taken (spec §5.5).
+    fn plan_queue(
+        &self,
+        queue: Vec<QueueItem>,
+        sink: &dyn EventSink,
+        tally: &mut Tally,
+    ) -> Vec<ItemJob> {
+        let settings = self.options.settings;
+        let mut reserved: HashSet<PathBuf> = HashSet::new();
+        let mut jobs = Vec::new();
+        for QueueItem { id, url, state } in queue {
+            match state {
+                QueueState::Failed(failure) => fail(sink, tally, id, url.as_deref(), &failure),
+                QueueState::Duplicate(item) => {
+                    let quality = select(settings, &item).map_or_else(
+                        |_| requested_quality(settings),
+                        |selection| selection.quality_label,
+                    );
+                    sink.emit(&Event::Resolved(resolved_event(
+                        id, &item, settings, &quality, None, None,
+                    )));
+                    skip(sink, tally, id, SkipReason::Duplicate);
+                }
+                QueueState::Ready(item) => match self.plan_item(id, *item, &mut reserved, sink) {
+                    PlanResult::Job(_) if self.options.dry_run => tally.summary.planned += 1,
+                    PlanResult::Job(job) => jobs.push(*job),
+                    PlanResult::InLibrary => skip(sink, tally, id, SkipReason::InLibrary),
+                    PlanResult::Failed(url, failure) => fail(sink, tally, id, Some(&url), &failure),
+                },
+            }
+        }
+        jobs
+    }
+
     /// Selection, trim rules and the final path for one item. Emits the
     /// `resolved` event and any warnings.
     fn plan_item(
@@ -235,16 +363,17 @@ impl Planning<'_> {
         item: ResolvedItem,
         reserved: &mut HashSet<PathBuf>,
         sink: &dyn EventSink,
-    ) -> Result<ItemJob, (String, ItemFailure)> {
+    ) -> PlanResult {
         let settings = self.options.settings;
         let mut warnings: Vec<String> = Vec::new();
         let planned = self.plan_parts(&item, reserved, &mut warnings);
         let (quality, est_bytes, path) = match &planned {
-            Ok(parts) => (
+            Ok(Planned::Parts(parts)) => (
                 parts.quality.clone(),
                 parts.est_bytes,
                 Some(parts.final_path.as_path()),
             ),
+            Ok(Planned::InLibrary { quality }) => (quality.clone(), None, None),
             Err(_) => (requested_quality(settings), None, None),
         };
         sink.emit(&Event::Resolved(resolved_event(
@@ -256,8 +385,13 @@ impl Planning<'_> {
                 message,
             });
         }
-        let parts = planned.map_err(|failure| (item.info.url.clone(), failure))?;
-        Ok(ItemJob {
+        let parts = match planned {
+            Ok(Planned::Parts(parts)) => parts,
+            Ok(Planned::InLibrary { .. }) => return PlanResult::InLibrary,
+            // copy: the URL outlives the item for the failure event
+            Err(failure) => return PlanResult::Failed(item.info.url.clone(), failure),
+        };
+        PlanResult::Job(Box::new(ItemJob {
             id,
             item,
             video_stream: parts.video_stream,
@@ -269,7 +403,7 @@ impl Planning<'_> {
             subtitles: parts.subtitles,
             final_path: parts.final_path,
             work_key: parts.work_key,
-        })
+        }))
     }
 
     fn plan_parts(
@@ -277,10 +411,20 @@ impl Planning<'_> {
         item: &ResolvedItem,
         reserved: &mut HashSet<PathBuf>,
         warnings: &mut Vec<String>,
-    ) -> Result<PlannedParts, ItemFailure> {
+    ) -> Result<Planned, ItemFailure> {
         let settings = self.options.settings;
         let info = &item.info;
         let selection = select(settings, item)?;
+        let platform = info.platform();
+        // Library skip comes first: a skipped item gets no path (spec §5.5).
+        if self
+            .library
+            .is_some_and(|library| library.contains(platform.as_str(), &info.id, self.recipe))
+        {
+            return Ok(Planned::InLibrary {
+                quality: selection.quality_label,
+            });
+        }
         warnings.extend(selection.warnings.iter().cloned());
         let trim = self
             .options
@@ -293,7 +437,6 @@ impl Planning<'_> {
             Default::default()
         };
         warnings.extend(subtitles.warnings.iter().cloned());
-        let platform = info.platform();
         let template = if item.collection.is_some() {
             &settings.collection_name
         } else {
@@ -317,8 +460,12 @@ impl Planning<'_> {
             .render(&values)
             .map_err(|error| ItemFailure::new(FailureCode::InvalidName, error.to_string()))?;
         let base_dir = item_base_dir(self.output_dir, settings.platform_dirs, platform.as_str());
-        let final_path = first_free_path(&base_dir, &rendered, &mut |path| {
-            reserved.contains(path) || exists(path)
+        let final_path = choose_path(&base_dir, &rendered, settings.overwrite, &mut |path| {
+            if reserved.contains(path) || self.held_elsewhere.contains(path) {
+                Occupant::Reserved
+            } else {
+                occupant_on_disk(path)
+            }
         })?;
         reserved.insert(final_path.clone());
         let stream_ids = selection.stream_ids();
@@ -327,7 +474,7 @@ impl Planning<'_> {
             .audio
             .filter(|audio| Some(&audio.id) != video_stream.as_ref())
             .map(|audio| audio.id.clone());
-        Ok(PlannedParts {
+        Ok(Planned::Parts(PlannedParts {
             quality: selection.quality_label.clone(),
             est_bytes: estimated_output_bytes(settings, &selection, info.duration_s, trim),
             work_key: work_key(platform.as_str(), &info.id, &stream_ids, self.recipe),
@@ -345,8 +492,13 @@ impl Planning<'_> {
             trim,
             subtitles,
             final_path,
-        })
+        }))
     }
+}
+
+enum Planned {
+    InLibrary { quality: String },
+    Parts(PlannedParts),
 }
 
 struct PlannedParts {
@@ -425,10 +577,12 @@ fn work_through(
     extractor: &dyn Extractor,
     jobs: &[ItemJob],
     options: &RunOptions<'_>,
+    recipe: &OutputRecipe,
     sink: &dyn EventSink,
     tally: &mut Tally,
 ) {
     let work_root = options.data_dir.join(WORK_DIR_NAME);
+    let output_root = output_root(options.settings);
     let context = ItemContext {
         extractor,
         ffmpeg: Ffmpeg {
@@ -439,6 +593,9 @@ fn work_through(
         },
         settings: options.settings,
         work_root: &work_root,
+        output_root: &output_root,
+        data_dir: options.data_dir,
+        recipe,
         rate_limit: options.settings.limit_rate.per_slot(options.settings.jobs),
         sink,
         cancel: options.cancel,

@@ -56,18 +56,25 @@ impl OutputRecipe {
     }
 }
 
-/// Short hex key for a work directory (spec §8.6): the item, its selected
-/// streams and its recipe.
+/// Work folder name (spec §8.6): `<item>-<streams and recipe>`, both short
+/// hex hashes. The item part finds partial downloads of the same item made
+/// with other streams or settings.
 pub fn work_key(platform: &str, id: &str, stream_ids: &[&str], recipe: &OutputRecipe) -> String {
+    let item = short_hash(&[platform, id]);
+    let output = short_hash(&[&stream_ids.join("+"), &recipe.canonical()]);
+    format!("{item}-{output}")
+}
+
+fn short_hash(parts: &[&str]) -> String {
     let mut hasher = Sha256::new();
-    for part in [platform, id, &stream_ids.join("+"), &recipe.canonical()] {
+    for part in parts {
         hasher.update(part.as_bytes());
         hasher.update([0]);
     }
     hasher
         .finalize()
         .iter()
-        .take(12)
+        .take(8)
         .map(|byte| format!("{byte:02x}"))
         .collect()
 }
@@ -120,8 +127,10 @@ mod tests {
     fn work_key_changes_with_streams() {
         let recipe = OutputRecipe::new(&settings(CliOverrides::default()), None);
         let key = work_key("YouTube", "x", &["137", "140"], &recipe);
-        assert_eq!(key.len(), 24);
-        assert_ne!(key, work_key("YouTube", "x", &["137", "251"], &recipe));
+        assert_eq!(key.len(), 33);
+        let other = work_key("YouTube", "x", &["137", "251"], &recipe);
+        assert_ne!(key, other);
+        assert_eq!(key[..16], other[..16]);
         assert_eq!(key, work_key("YouTube", "x", &["137", "140"], &recipe));
     }
 }
