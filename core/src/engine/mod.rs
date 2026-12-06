@@ -9,6 +9,7 @@ pub mod doctor;
 #[doc(hidden)]
 pub mod fake;
 pub mod locate;
+pub mod update;
 pub mod version;
 
 /// One program of the engine bundle.

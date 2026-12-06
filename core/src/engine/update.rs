@@ -1,0 +1,282 @@
+//! Updating yt-dlp (spec §11.3): which release asset fits this machine, the
+//! signed checksum list, and the OpenPGP signature check.
+
+use std::fmt::Write as _;
+
+use pgp::composed::{Deserializable, DetachedSignature, SignedPublicKey};
+use sha2::{Digest, Sha256};
+use thiserror::Error;
+
+/// The yt-dlp release signing key, shipped inside grab so an update never
+/// trusts a key fetched over the network.
+pub const YT_DLP_PUBLIC_KEY: &str = include_str!("../../keys/yt-dlp-public.key");
+
+/// Checksum list published with every yt-dlp release.
+pub const SUMS_ASSET: &str = "SHA2-256SUMS";
+/// Detached OpenPGP signature of [`SUMS_ASSET`].
+pub const SIGNATURE_ASSET: &str = "SHA2-256SUMS.sig";
+
+#[derive(Debug, Error)]
+pub enum UpdateError {
+    #[error("the shipped yt-dlp key cannot be read: {0}")]
+    PublicKey(String),
+    #[error("the checksum list's signature is not valid: {0}")]
+    Signature(String),
+}
+
+/// The standalone yt-dlp asset for an OS and CPU, as named in
+/// `std::env::consts`. `musl` picks the musl build on Linux. `None` when
+/// yt-dlp publishes no standalone build for the pair.
+pub fn asset_name(os: &str, arch: &str, musl: bool) -> Option<&'static str> {
+    Some(match (os, arch, musl) {
+        ("macos", "x86_64" | "aarch64", _) => "yt-dlp_macos",
+        ("windows", "x86_64", _) => "yt-dlp.exe",
+        ("windows", "x86", _) => "yt-dlp_x86.exe",
+        ("windows", "aarch64", _) => "yt-dlp_arm64.exe",
+        ("linux", "x86_64", false) => "yt-dlp_linux",
+        ("linux", "aarch64", false) => "yt-dlp_linux_aarch64",
+        ("linux", "x86_64", true) => "yt-dlp_musllinux",
+        ("linux", "aarch64", true) => "yt-dlp_musllinux_aarch64",
+        _ => return None,
+    })
+}
+
+/// The asset for the machine and C library grab itself runs with.
+pub fn current_asset_name() -> Option<&'static str> {
+    use std::env::consts::{ARCH, OS};
+    asset_name(OS, ARCH, cfg!(target_env = "musl"))
+}
+
+/// `(hash, file name)` pairs of a `sha256sum`-style list, borrowed from
+/// `text`. A `*` before the name marks binary mode and is dropped.
+pub fn parse_sums(text: &str) -> impl Iterator<Item = (&str, &str)> {
+    text.lines().filter_map(|line| {
+        let (hash, name) = line.trim_end().split_once(char::is_whitespace)?;
+        let name = name.trim_start();
+        let name = name.strip_prefix('*').unwrap_or(name);
+        let is_sha256 = hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit());
+        (is_sha256 && !name.is_empty()).then_some((hash, name))
+    })
+}
+
+/// The listed hash of `asset`, if the list names it.
+pub fn sum_for<'a>(text: &'a str, asset: &str) -> Option<&'a str> {
+    parse_sums(text).find_map(|(hash, name)| (name == asset).then_some(hash))
+}
+
+/// Lower-case hex SHA-256 of `bytes`, as written in the checksum list.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        // Writing to a String cannot fail.
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
+
+/// Checks a detached signature (binary or ASCII-armored) of `signed` against
+/// the armored public key. The primary key or any bound subkey may have made
+/// the signature.
+pub fn verify_signature(
+    public_key_armored: &str,
+    signed: &[u8],
+    signature: &[u8],
+) -> Result<(), UpdateError> {
+    let key = read_public_key(public_key_armored)?;
+    let signature = if signature.trim_ascii_start().starts_with(b"-----BEGIN") {
+        DetachedSignature::from_armor_single(signature).map(|(signature, _)| signature)
+    } else {
+        DetachedSignature::from_bytes(signature)
+    }
+    .map_err(|error| UpdateError::Signature(error.to_string()))?;
+    let primary = signature.verify(&key, signed);
+    if primary.is_ok()
+        || key
+            .public_subkeys
+            .iter()
+            .any(|subkey| signature.verify(subkey, signed).is_ok())
+    {
+        return Ok(());
+    }
+    // The primary key's error is the one worth showing; subkey errors repeat it.
+    Err(UpdateError::Signature(
+        primary
+            .err()
+            .map(|error| error.to_string())
+            .unwrap_or_default(),
+    ))
+}
+
+/// Parses the key and checks its self-signatures, so a subkey only counts
+/// when the primary key has bound it.
+fn read_public_key(armored: &str) -> Result<SignedPublicKey, UpdateError> {
+    let (key, _headers) = SignedPublicKey::from_armor_single(armored.as_bytes())
+        .map_err(|error| UpdateError::PublicKey(error.to_string()))?;
+    key.verify_bindings()
+        .map_err(|error| UpdateError::PublicKey(error.to_string()))?;
+    Ok(key)
+}
+
+#[cfg(test)]
+pub(crate) mod test_key {
+    //! A throwaway signing key generated per test run.
+
+    use pgp::composed::{
+        ArmorOptions, DetachedSignature, KeyType, SecretKeyParamsBuilder, SignedPublicKey,
+        SignedSecretKey,
+    };
+    use pgp::crypto::hash::HashAlgorithm;
+    use pgp::types::Password;
+    use rand::thread_rng;
+
+    pub struct TestKey {
+        secret: SignedSecretKey,
+    }
+
+    impl TestKey {
+        pub fn generate() -> Self {
+            let params = SecretKeyParamsBuilder::default()
+                .key_type(KeyType::Ed25519Legacy)
+                .can_certify(true)
+                .can_sign(true)
+                .primary_user_id("grab test <test@invalid>".into())
+                .build()
+                .unwrap();
+            Self {
+                secret: params.generate(thread_rng()).unwrap(),
+            }
+        }
+
+        pub fn public_armored(&self) -> String {
+            SignedPublicKey::from(self.secret.clone())
+                .to_armored_string(ArmorOptions::default())
+                .unwrap()
+        }
+
+        /// A binary detached signature, as yt-dlp publishes it.
+        pub fn sign(&self, data: &[u8]) -> Vec<u8> {
+            let signature = DetachedSignature::sign_binary_data(
+                thread_rng(),
+                &self.secret.primary_key,
+                &Password::empty(),
+                HashAlgorithm::Sha256,
+                data,
+            )
+            .unwrap();
+            pgp::ser::Serialize::to_bytes(&signature).unwrap()
+        }
+
+        pub fn sign_armored(&self, data: &[u8]) -> String {
+            let signature = DetachedSignature::sign_binary_data(
+                thread_rng(),
+                &self.secret.primary_key,
+                &Password::empty(),
+                HashAlgorithm::Sha256,
+                data,
+            )
+            .unwrap();
+            signature
+                .to_armored_string(ArmorOptions::default())
+                .unwrap()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pgp::composed::{Deserializable, SignedPublicKey};
+    use pgp::types::KeyDetails;
+
+    use super::test_key::TestKey;
+    use super::{
+        UpdateError, YT_DLP_PUBLIC_KEY, asset_name, parse_sums, sha256_hex, sum_for,
+        verify_signature,
+    };
+
+    #[test]
+    fn asset_table_matches_yt_dlp_release_names() {
+        let cases = [
+            (("macos", "aarch64", false), Some("yt-dlp_macos")),
+            (("macos", "x86_64", false), Some("yt-dlp_macos")),
+            (("windows", "x86_64", false), Some("yt-dlp.exe")),
+            (("windows", "x86", false), Some("yt-dlp_x86.exe")),
+            (("windows", "aarch64", false), Some("yt-dlp_arm64.exe")),
+            (("linux", "x86_64", false), Some("yt-dlp_linux")),
+            (("linux", "aarch64", false), Some("yt-dlp_linux_aarch64")),
+            (("linux", "x86_64", true), Some("yt-dlp_musllinux")),
+            (("linux", "aarch64", true), Some("yt-dlp_musllinux_aarch64")),
+            (("linux", "riscv64", false), None),
+            (("freebsd", "x86_64", false), None),
+        ];
+        for ((os, arch, musl), expected) in cases {
+            assert_eq!(asset_name(os, arch, musl), expected, "{os} {arch} {musl}");
+        }
+    }
+
+    const HASH_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const HASH_B: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn sums_accept_text_and_binary_markers() {
+        let text = format!("{HASH_A}  yt-dlp\n{HASH_B} *yt-dlp_macos\nnot a line\n\n");
+        let pairs: Vec<_> = parse_sums(&text).collect();
+        assert_eq!(pairs, [(HASH_A, "yt-dlp"), (HASH_B, "yt-dlp_macos")]);
+        assert_eq!(sum_for(&text, "yt-dlp_macos"), Some(HASH_B));
+        assert_eq!(sum_for(&text, "yt-dlp_linux"), None);
+    }
+
+    #[test]
+    fn sha256_hex_matches_a_known_digest() {
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn a_good_signature_verifies_in_both_encodings() {
+        let key = TestKey::generate();
+        let data = b"sums";
+        verify_signature(&key.public_armored(), data, &key.sign(data)).unwrap();
+        verify_signature(
+            &key.public_armored(),
+            data,
+            key.sign_armored(data).as_bytes(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn tampered_data_is_rejected() {
+        let key = TestKey::generate();
+        let signature = key.sign(b"sums");
+        let error = verify_signature(&key.public_armored(), b"sumz", &signature).unwrap_err();
+        assert!(matches!(error, UpdateError::Signature(_)), "{error}");
+    }
+
+    #[test]
+    fn another_key_is_rejected() {
+        let signer = TestKey::generate();
+        let other = TestKey::generate();
+        let signature = signer.sign(b"sums");
+        let error = verify_signature(&other.public_armored(), b"sums", &signature).unwrap_err();
+        assert!(matches!(error, UpdateError::Signature(_)), "{error}");
+    }
+
+    #[test]
+    fn garbage_signature_is_rejected() {
+        let key = TestKey::generate();
+        assert!(verify_signature(&key.public_armored(), b"sums", b"not a signature").is_err());
+    }
+
+    #[test]
+    fn shipped_key_is_the_yt_dlp_release_key() {
+        let (key, _) = SignedPublicKey::from_armor_single(YT_DLP_PUBLIC_KEY.as_bytes()).unwrap();
+        key.verify_bindings().unwrap();
+        assert_eq!(
+            format!("{:X}", key.fingerprint()),
+            "AC0CBBE6848D6A873464AF4E57CF65933B5A7581"
+        );
+    }
+}
