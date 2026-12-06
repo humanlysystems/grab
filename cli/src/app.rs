@@ -10,6 +10,10 @@ use grabbr::config::{ConfigSource, load_config};
 use grabbr::engine::caps::Requirements;
 use grabbr::engine::check::{inspect, preflight, version_line};
 use grabbr::engine::doctor::{CheckStatus, DoctorReport};
+use grabbr::engine::github::GithubReleases;
+use grabbr::engine::install::{UpdateOutcome, UpdateRequest, update_yt_dlp};
+use grabbr::engine::locate::engine_dir;
+use grabbr::engine::update::{UpdateError, YT_DLP_PUBLIC_KEY, current_asset_name};
 use grabbr::exit::ExitStatus;
 use grabbr::locations::{self, Locations};
 use grabbr::settings::Settings;
@@ -99,6 +103,9 @@ fn run_phases(cli: Cli, io: &mut Io<'_>) -> Result<ExitStatus, Failure> {
     if cli.doctor {
         return Ok(run_doctor(&cli, &locations, io));
     }
+    if cli.update_engine {
+        return run_update_engine(&locations, io);
+    }
     let config_file: PathBuf = cli
         .config
         .clone()
@@ -117,10 +124,6 @@ fn run_phases(cli: Cli, io: &mut Io<'_>) -> Result<ExitStatus, Failure> {
         Settings::resolve(cli.overrides(), loaded.values, &locations).map_err(usage_error)?;
     let sources = read_sources(&cli.sources, io)?;
 
-    if cli.update_engine {
-        // DEFERRED(plan 2): yt-dlp update (spec §11.3).
-        return Err(engine_unavailable());
-    }
     if sources.is_empty() && !cli.accept_terms {
         return Err(usage_error("no sources given; see grab --help"));
     }
@@ -214,11 +217,31 @@ fn env_var(name: &str) -> Option<std::ffi::OsString> {
     std::env::var_os(name)
 }
 
-fn engine_unavailable() -> Failure {
-    Failure {
+/// Spec §11.3: yt-dlp only, from its official releases, signature checked.
+fn run_update_engine(locations: &Locations, io: &mut Io<'_>) -> Result<ExitStatus, Failure> {
+    let engine_failure = |error: UpdateError| Failure {
         status: ExitStatus::Engine,
-        message: "the download engine is not part of this build yet".to_owned(),
+        message: format!("could not update yt-dlp: {error}"),
+    };
+    let asset = current_asset_name().ok_or_else(|| engine_failure(UpdateError::NoBuild))?;
+    let engine_dir = engine_dir(&locations.data_dir);
+    let request = UpdateRequest {
+        engine_dir: &engine_dir,
+        asset,
+        public_key: YT_DLP_PUBLIC_KEY,
+    };
+    match update_yt_dlp(&GithubReleases::new(), &request, env_var).map_err(engine_failure)? {
+        UpdateOutcome::Updated(tag) => {
+            write_line(io.stderr, format_args!("yt-dlp updated to {tag}"))
+        }
+        UpdateOutcome::AlreadyLatest(tag) => {
+            write_line(
+                io.stderr,
+                format_args!("yt-dlp is already the latest ({tag})"),
+            );
+        }
     }
+    Ok(ExitStatus::Success)
 }
 
 fn check_meta_flags(cli: &Cli) -> Result<(), Failure> {

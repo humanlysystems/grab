@@ -227,6 +227,16 @@ fn version_shows_missing_engine_parts() {
 }
 
 #[test]
+fn update_engine_with_download_options_is_a_usage_error() {
+    let home = tempfile::tempdir().unwrap();
+    grab(home.path())
+        .args(["--update-engine", "--audio"])
+        .assert()
+        .code(2)
+        .stderr("grab: --update-engine cannot be used with sources or download options\n");
+}
+
+#[test]
 fn doctor_without_engine_exits_3() {
     let home = tempfile::tempdir().unwrap();
     grab(home.path())
