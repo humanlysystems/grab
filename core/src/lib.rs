@@ -10,6 +10,7 @@
 //! parsing, name templates, configuration and the usage-terms record.
 //! Downloading is added in later releases.
 
+pub mod config;
 pub mod error;
 pub mod exit;
 pub mod format;
