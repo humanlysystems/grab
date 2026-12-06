@@ -17,4 +17,5 @@ pub mod items;
 pub mod run_control;
 pub mod source;
 pub mod subs;
+pub mod template;
 pub mod trim;
