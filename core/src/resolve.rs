@@ -212,8 +212,8 @@ fn cancelled() -> ItemFailure {
 /// Same platform and video ID: the first occurrence is kept (spec §3.4).
 fn mark_duplicates(pending: &mut [Pending]) {
     let mut first_seen: HashMap<(Platform, String), usize> = HashMap::new();
-    for index in 0..pending.len() {
-        let (key, place, url) = match &pending[index] {
+    for (index, slot) in pending.iter_mut().enumerate() {
+        let (key, place, url) = match &*slot {
             Pending::Ready(item) => (
                 (item.info.platform(), item.info.id.clone()),
                 item.collection.clone(),
@@ -228,7 +228,7 @@ fn mark_duplicates(pending: &mut [Pending]) {
         };
         match first_seen.get(&key) {
             // copy: the duplicate keeps its own URL for its events
-            Some(&original) => pending[index] = Pending::DuplicateOf(original, place, url.clone()),
+            Some(&original) => *slot = Pending::DuplicateOf(original, place, url.clone()),
             None => {
                 first_seen.insert(key, index);
             }

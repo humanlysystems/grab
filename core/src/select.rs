@@ -107,14 +107,13 @@ pub fn select_mp3(streams: &[Stream], bitrate: AudioBitrate) -> Result<Selection
     if let Some(source_kbps) = audio
         .audio_kbps
         .or(audio.total_kbps.filter(|_| !audio.has_video()))
+        && source_kbps < f64::from(bitrate.kbps())
     {
-        if source_kbps < f64::from(bitrate.kbps()) {
-            warnings.push(format!(
-                "source audio is {} kbps; {} kbps output adds no quality",
-                source_kbps.round() as u64,
-                bitrate.kbps()
-            ));
-        }
+        warnings.push(format!(
+            "source audio is {} kbps; {} kbps output adds no quality",
+            source_kbps.round() as u64,
+            bitrate.kbps()
+        ));
     }
     Ok(Selection {
         video: None,

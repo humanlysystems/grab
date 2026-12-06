@@ -386,7 +386,7 @@ impl Planning<'_> {
             });
         }
         let parts = match planned {
-            Ok(Planned::Parts(parts)) => parts,
+            Ok(Planned::Parts(parts)) => *parts,
             Ok(Planned::InLibrary { .. }) => return PlanResult::InLibrary,
             // copy: the URL outlives the item for the failure event
             Err(failure) => return PlanResult::Failed(item.info.url.clone(), failure),
@@ -474,7 +474,7 @@ impl Planning<'_> {
             .audio
             .filter(|audio| Some(&audio.id) != video_stream.as_ref())
             .map(|audio| audio.id.clone());
-        Ok(Planned::Parts(PlannedParts {
+        Ok(Planned::Parts(Box::new(PlannedParts {
             quality: selection.quality_label.clone(),
             est_bytes: estimated_output_bytes(settings, &selection, info.duration_s, trim),
             work_key: work_key(platform.as_str(), &info.id, &stream_ids, self.recipe),
@@ -492,13 +492,14 @@ impl Planning<'_> {
             trim,
             subtitles,
             final_path,
-        }))
+        })))
     }
 }
 
 enum Planned {
     InLibrary { quality: String },
-    Parts(PlannedParts),
+    // Boxed: the plan is much larger than the library variant.
+    Parts(Box<PlannedParts>),
 }
 
 struct PlannedParts {

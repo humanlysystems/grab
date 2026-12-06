@@ -346,8 +346,7 @@ pub fn keyframe_bounds(keyframes: &[f64], requested: Bounds, duration_s: f64) ->
     let start_s = keyframes
         .iter()
         .copied()
-        .filter(|time| *time <= requested.start_s)
-        .last()
+        .rfind(|time| *time <= requested.start_s)
         .unwrap_or(0.0);
     let end_s = requested
         .end_s
