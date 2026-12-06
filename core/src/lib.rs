@@ -1,0 +1,14 @@
+//! Core library of grab.
+//!
+//! grab downloads videos and audio from sites such as YouTube, TikTok,
+//! Instagram and Vimeo and saves them as MP4 or MP3. The `grab` command-line
+//! tool and the grab desktop app are thin front-ends over this crate; the
+//! behaviour they share is specified in `docs/specs/cli-spec.md` of the
+//! repository.
+//!
+//! This release contains the input-side contract: value types, source
+//! parsing, name templates, configuration and the usage-terms record.
+//! Downloading is added in later releases.
+
+pub mod error;
+pub mod exit;
