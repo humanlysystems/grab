@@ -17,6 +17,7 @@ pub mod format;
 pub mod items;
 pub mod locations;
 pub mod run_control;
+pub mod settings;
 pub mod source;
 pub mod subs;
 pub mod template;
