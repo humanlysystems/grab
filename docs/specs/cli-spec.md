@@ -247,7 +247,7 @@ For each item, in queue order:
 
 Grammar:
 
-- A time is either an integer number of seconds (`137`), or `MM:SS` or `H:MM:SS` where minutes and seconds are two digits `00`–`59` (hours have no upper limit). Either form may end with `.` and 1–3 fractional digits.
+- A time is an integer number of seconds (`137`), `M:SS` or `MM:SS` (leading minutes `0`–`59`, one or two digits), or `H:MM:SS` (hours any number of digits, minutes exactly two digits `00`–`59`). Seconds after a colon are always two digits `00`–`59`. Any form may end with `.` and 1–3 fractional digits.
 - `START-END`, `START-` (to the end) or `-END` (from the start). `-` alone is a usage error.
 - When both are given, `START` must be less than `END` (usage error, phase 1).
 
