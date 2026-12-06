@@ -11,6 +11,8 @@ let current = 'grab';
 let info = {};
 let settings = {};
 let prefs = { watch_clipboard: true, one_click: false, menu_bar: true };
+/** Format the Grab screen has picked; `null` falls back to the default format. */
+let footFormatShown = null;
 
 const context = {
   current: () => current,
@@ -21,6 +23,11 @@ const context = {
   badge,
   reloadSettings,
   reloadInfo,
+  footFormat: (format) => {
+    if (format === footFormatShown) return;
+    footFormatShown = format;
+    renderFoot();
+  },
 };
 
 function show(view) {
@@ -56,7 +63,7 @@ async function reloadInfo() {
 /** Folder, disk bar and engine version, as in the mocks' sidebar. */
 function renderFoot() {
   const foot = document.getElementById('foot');
-  const folder = settings.format === 'mp3' ? info.audio_dir : info.video_dir;
+  const folder = (footFormatShown ?? settings.format) === 'mp3' ? info.audio_dir : info.video_dir;
   const used = info.total_bytes ? ((info.total_bytes - info.free_bytes) / info.total_bytes) * 100 : 0;
   const bar = h('div.bar', { role: 'meter', 'aria-label': 'Disk used', 'aria-valuenow': Math.round(used), 'aria-valuemin': 0, 'aria-valuemax': 100 },
     h('i', { style: { width: `${used}%` } }));

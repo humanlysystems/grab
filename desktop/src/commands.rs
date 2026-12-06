@@ -16,9 +16,12 @@ use grabbr::engine::locate::engine_dir;
 use grabbr::engine::update::{YT_DLP_PUBLIC_KEY, current_asset_name};
 use grabbr::events::{Event, ResolvedEvent};
 use grabbr::extract::ytdlp::YtDlp;
+use grabbr::format::{Format, VideoQuality};
 use grabbr::library::{self, Library, LibraryEntry};
 use grabbr::locations::Locations;
+use grabbr::media::{Stream, VideoCodec};
 use grabbr::resolve::{QueueItem, QueueState, ResolveOptions, SourceItem, resolve_sources};
+use grabbr::select::select_mp4;
 use grabbr::source::{LinkLine, parse_http_url, parse_link_text, split_comma_list};
 use grabbr::template::{DEFAULT_COLLECTION_TEMPLATE, DEFAULT_SINGLE_TEMPLATE};
 use grabbr::terms;
@@ -489,6 +492,8 @@ pub struct Estimate {
     unknown: usize,
     /// Quality of the first item.
     quality: String,
+    /// Codecs of the first item's MP4, `H.264 + AAC` style, as in mock 01.
+    codecs: Option<String>,
     /// Final path of the first item.
     path: Option<String>,
     /// First reason an item cannot be grabbed with these options.
@@ -514,7 +519,19 @@ pub async fn estimate(
     let home = state.locations.home.clone();
     blocking(move || {
         let prepared = runner.prepare(&options)?;
-        let found: Mutex<Estimate> = Mutex::new(Estimate::default());
+        let codecs = match (
+            prepared.settings.format,
+            items.first().map(|item| &item.state),
+        ) {
+            (Format::Mp4, Some(QueueState::Ready(ready))) => {
+                mp4_codecs(&ready.info.streams, prepared.settings.quality)
+            }
+            _ => None,
+        };
+        let found: Mutex<Estimate> = Mutex::new(Estimate {
+            codecs,
+            ..Estimate::default()
+        });
         let sink = |event: &Event<'_>| {
             let mut found = found.lock().expect("no panics while holding the lock");
             match event {
@@ -543,6 +560,24 @@ pub async fn estimate(
         found.into_inner().map_err(text)
     })
     .await
+}
+
+/// `H.264 + AAC` for the streams the run picks (spec §4.1); the audio is
+/// always AAC in the file, since other codecs are converted. `None` when
+/// the video codec is unknown or nothing can be picked.
+fn mp4_codecs(streams: &[Stream], quality: VideoQuality) -> Option<String> {
+    let selection = select_mp4(streams, quality).ok()?;
+    let video = match selection.video?.video_codec? {
+        VideoCodec::H264 => "H.264",
+        VideoCodec::Hevc => "HEVC",
+        VideoCodec::Av1 => "AV1",
+        VideoCodec::Vp9 => "VP9",
+        VideoCodec::Unknown | VideoCodec::Other => return None,
+    };
+    Some(match selection.audio {
+        Some(_) => format!("{video} + AAC"),
+        None => video.to_owned(),
+    })
 }
 
 /// Queues the chosen preview items.
@@ -845,6 +880,39 @@ pub async fn update_engine(state: State<'_, AppState>) -> CommandResult<String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn stream(id: &str, video: Option<VideoCodec>, audio: Option<&str>, height: u32) -> Stream {
+        Stream {
+            id: id.to_owned(),
+            video_codec: video,
+            audio_codec: audio.map(str::to_owned),
+            width: video.map(|_| height * 16 / 9),
+            height: video.map(|_| height),
+            ..Stream::default()
+        }
+    }
+
+    #[test]
+    fn mp4_codecs_name_the_picked_streams() {
+        let streams = [
+            stream("v", Some(VideoCodec::H264), None, 1080),
+            stream("a", None, Some("opus"), 0),
+        ];
+        let codecs = mp4_codecs(&streams, VideoQuality::DEFAULT);
+        assert_eq!(codecs.as_deref(), Some("H.264 + AAC"));
+        let silent = [stream("v", Some(VideoCodec::Vp9), None, 720)];
+        assert_eq!(
+            mp4_codecs(&silent, VideoQuality::DEFAULT).as_deref(),
+            Some("VP9")
+        );
+        let unknown = [stream(
+            "v",
+            Some(VideoCodec::Unknown),
+            Some("mp4a.40.2"),
+            720,
+        )];
+        assert_eq!(mp4_codecs(&unknown, VideoQuality::DEFAULT), None);
+    }
 
     #[test]
     fn sources_from_one_url_a_list_or_lines() {

@@ -1,7 +1,7 @@
 // Library screen (mock 03): everything grabbed, filterable by type and
 // source. Entries come from the library index the CLI writes too.
 
-import { h, icon, invoke, thumb, wave, size, choice, toast, errorText } from './ui.js';
+import { h, icon, invoke, thumb, wave, size, clock, choice, toast, errorText } from './ui.js';
 
 const SHORT = { Instagram: 'IG' };
 
@@ -72,26 +72,46 @@ function renderGrid() {
   refs.grid.replaceChildren(...shown.map(tile));
 }
 
+/** `1080p`, `4K` for 2160p, `1080×1920` for portrait video, `320k` for audio (mock 03). */
+function qualityLabel(entry) {
+  if (entry.format === 'mp3') return `${entry.quality}`.replace(/k?$/, 'k');
+  if (entry.width && entry.height && entry.height > entry.width) return `${entry.width}×${entry.height}`;
+  const label = /^\d+$/.test(entry.quality) ? `${entry.quality}p` : entry.quality;
+  return label === '2160p' ? '4K' : label;
+}
+
 function tile(entry) {
   const audio = entry.format === 'mp3';
   const gone = missing.has(entry.path);
   const box = thumb(`${entry.platform}/${entry.id}`, null);
   box.append(h(`span.fmt${audio ? '.a' : ''}`, {}, entry.format.toUpperCase()));
+  if (entry.duration_s != null) box.append(h('span.dur', {}, clock(entry.duration_s)));
   if (audio) box.append(wave(entry.id));
   const act = (name, label, run) => h('button.ib', { 'aria-label': label, title: label, onclick: run }, icon(name));
-  const quality = audio ? `${entry.quality}k` : (/^\d+$/.test(entry.quality) ? `${entry.quality}p` : entry.quality);
-  return h(`div.tile${audio ? '.audio' : ''}${gone ? '.missing' : ''}`, { role: 'listitem' },
+  // Removing (spec §7.3) has no control in mock 03: it is on right-click and
+  // the Delete key, confirmed through the mock's toast.
+  const ask = (event) => { event.preventDefault(); confirmForget(entry); };
+  return h(`div.tile${audio ? '.audio' : ''}${gone ? '.missing' : ''}`, {
+    role: 'listitem',
+    tabindex: 0,
+    'aria-keyshortcuts': 'Delete',
+    oncontextmenu: ask,
+    onkeydown: (event) => { if (event.key === 'Delete' || event.key === 'Backspace') ask(event); },
+  },
     box,
-    h('div.hoverbar', {},
-      gone ? null : act('play', 'Open', () => run('open_path', entry)),
-      gone ? null : act('reveal', 'Show in folder', () => run('reveal_path', entry)),
-      act('trash', 'Remove from library (the file stays)', () => forget(entry)),
+    gone ? null : h('div.hoverbar', {},
+      act('play', 'Open', () => run('open_path', entry)),
+      act('reveal', 'Show in folder', () => run('reveal_path', entry)),
     ),
     h('div.tm', {},
       h('h5', { title: entry.title }, entry.title),
-      h('div', {}, h('span', {}, `${entry.platform} · ${quality}`), h('span', {}, gone ? 'missing' : size(entry.bytes))),
+      h('div', {}, h('span', {}, `${entry.platform} · ${qualityLabel(entry)}`), h('span', {}, gone ? 'missing' : size(entry.bytes))),
     ),
   );
+}
+
+function confirmForget(entry) {
+  toast(`Remove “${entry.title}” from the library? The file stays.`, { action: { label: 'Remove', run: () => forget(entry) } });
 }
 
 function run(command, entry) {

@@ -56,13 +56,14 @@ const value = (key) => view.values[key] ?? view.defaults[key];
 
 function select(key, label, options) {
   const current = String(value(key));
-  return h('select.sel', {
+  // The box draws the mock's `▾`; the native select inside stays bare.
+  return h('span.sel', {}, h('select', {
     'aria-label': label,
     onchange: (event) => {
       const raw = event.target.value;
       save(key, typeof view.defaults[key] === 'number' ? Number(raw) : raw);
     },
-  }, options.map(([option, text]) => h('option', { value: option, selected: String(option) === current }, text)));
+  }, options.map(([option, text]) => h('option', { value: option, selected: String(option) === current }, text))));
 }
 
 function kv(label, hint, control, id) {
@@ -83,7 +84,7 @@ function folderRow(key, label) {
       const folder = await invoke('pick_folder').catch(() => null);
       if (folder) save(key, folder);
     },
-  }, String(value(key))));
+  }, h('span.v', {}, String(value(key)))));
 }
 
 /** Template with its {fields} in the accent; click to edit. */
@@ -108,15 +109,6 @@ function template(key, label) {
     input.focus();
   });
   return shown;
-}
-
-function textRow(key, label, hint) {
-  const input = h('input.sel', { value: Array.isArray(value(key)) ? value(key).join(',') : String(value(key)), 'aria-label': label, spellcheck: false });
-  input.addEventListener('change', () => {
-    const text = input.value.trim();
-    save(key, key === 'subs' ? text.split(',').map((tag) => tag.trim()).filter(Boolean) : text || null);
-  });
-  return kv(label, hint, input);
 }
 
 function render() {
@@ -145,32 +137,24 @@ function render() {
   const engine = h('div.box.wide', {},
     h('h3', {}, icon('bolt'), 'Engine'),
     h('div.row', {},
-      ...(engineParts ?? []).filter((part) => part.name !== 'ffprobe').map(enginePart),
+      // Mock 06 shows yt-dlp and ffmpeg; deno appears only when it needs attention.
+      ...(engineParts ?? []).filter((part) => SHOWN_PARTS.includes(part.name) || (part.name === 'deno' && part.problem)).map(enginePart),
       engineParts ? null : h('p.notice', { role: 'status', style: { flex: '1' } }, 'Checking the engine…'),
       h('button.btn.ghost.sm', { onclick: updateEngine, disabled: !engineParts }, 'Check now')),
     engineNote ? h(`p.notice${engineNote.ok ? '' : '.err'}`, { role: 'status' }, engineNote.text) : null,
   );
-  const advanced = h('div.box.wide', {},
-    h('h3', {}, icon('gear'), 'More'),
-    kv('Collection file name', 'For playlists and channels', h('span')),
-    template('collection_name', 'Collection file name template'),
-    switchRow('Embed thumbnail', null, value('thumbnail'), (on) => save('thumbnail', on)),
-    switchRow('Write tags', 'Title, artist and date in the file', value('tags'), (on) => save('tags', on)),
-    switchRow('Normalize loudness', 'MP3 only', value('normalize'), (on) => save('normalize', on)),
-    textRow('subs', 'Subtitle languages', 'MP4 only; comma-separated, e.g. en,de'),
-    switchRow('Skip items already in the library', null, value('skip_existing'), (on) => save('skip_existing', on)),
-    switchRow('Overwrite existing files', 'Off adds (1), (2) … instead', value('overwrite'), (on) => save('overwrite', on)),
-    textRow('limit_rate', 'Speed limit', 'Bytes per second, e.g. 2M; 0 = off'),
-    kv('Retries', 'Per request, with growing pauses', select('retries', 'Retries', Array.from({ length: 11 }, (_, n) => [n, String(n)]))),
-  );
   const children = [h('h1', {}, 'Settings')];
   if (view.error) children.push(h('p.notice.err', { role: 'alert' }, view.error));
-  children.push(h('div.set', {}, defaults, behaviour, engine, advanced));
+  children.push(h('div.set', {}, defaults, behaviour, engine));
   root.replaceChildren(...children);
 }
 
+const SHOWN_PARTS = ['yt-dlp', 'ffmpeg'];
+const PART_ROLE = { ffmpeg: 'used for MP3 + merges' };
+
 function enginePart(part) {
-  const where = part.problem ?? (part.path?.includes('/engine/') || part.path?.includes('\\engine\\') ? 'bundled' : 'found on this computer');
+  const origin = part.path?.includes('/engine/') || part.path?.includes('\\engine\\') ? 'bundled' : 'found on this computer';
+  const where = part.problem ?? [origin, PART_ROLE[part.name]].filter(Boolean).join(' · ');
   return h('div.engine', { style: { flex: '1' } },
     h(`span.dot${part.problem ? '.bad' : ''}`),
     h('div', {}, `${part.name} `, h('code', {}, part.version ?? ''), h('br'), h('code', { title: part.path ?? '' }, where)));

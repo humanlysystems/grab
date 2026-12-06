@@ -1,6 +1,13 @@
 /* grab desktop. Tokens, sizes and components follow
    docs/design/mocks/index.html; class names match the mocks. */
 
+/* The mocks' fonts ship with the app (SIL OFL, licences in fonts/), so it
+   looks the same offline and the CSP needs no outside font host. Variable
+   files cover every weight the mocks use. */
+@font-face { font-family: "Nunito"; src: url("fonts/Nunito.ttf") format("truetype"); font-weight: 200 1000; font-display: block }
+@font-face { font-family: "Nunito Sans"; src: url("fonts/NunitoSans.ttf") format("truetype"); font-weight: 200 1000; font-display: block }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono.ttf") format("truetype"); font-weight: 100 800; font-display: block }
+
 :root {
   --ink: #0E131B;
   --ink-2: #2A313C;
@@ -19,11 +26,9 @@
   --bar: #D8D2C5;
   --switch-off: #CFC9BC;
   --r: 14px;
-  /* The mocks name Nunito, Nunito Sans and JetBrains Mono first; these are
-     the mocks' own fallbacks, used until the fonts ship with the app. */
-  --display: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
-  --body: system-ui, sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --display: "Nunito", ui-rounded, system-ui, sans-serif;
+  --body: "Nunito Sans", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
   --ease: cubic-bezier(.2, .8, .2, 1);
   color-scheme: light;
 }
@@ -99,7 +104,8 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 30px; letter-spac
 .btn.ink { background: var(--ink); color: var(--on-ink) }
 .btn.go { background: var(--accent); color: #fff; font-size: 17px; padding: 14px 26px; box-shadow: 0 4px 0 var(--accent-press); transition: transform .12s var(--ease), box-shadow .12s var(--ease) }
 .btn.go:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--accent-press) }
-.btn.go:disabled { opacity: .3; cursor: default }
+/* Mock 07: a disabled continue is ink at 30%. */
+.btn.go:disabled { background: var(--ink); color: var(--on-ink); box-shadow: 0 4px 0 var(--ink); opacity: .3; cursor: default }
 .btn.ghost { background: transparent; color: var(--ink-2); border: 1px solid var(--line) }
 .btn.sm { font-size: 13px; padding: 7px 12px; border-radius: 9px }
 
@@ -107,12 +113,12 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 30px; letter-spac
 .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted) }
 .yt .dot { background: #E33 } .tt .dot { background: #18C5C5 } .ig .dot { background: #D6357C }
 .vm .dot { background: #1AB7EA } .x .dot { background: #111 } .sc .dot { background: #F70 }
-@media (prefers-color-scheme: dark) { .x .dot { background: #F2EFE8 } }
+@media (prefers-color-scheme: dark) { .x .dot { background: #F2EFE8 } .url { box-shadow: 0 4px 0 var(--accent); border-color: var(--accent) } }
 
 /* ---------- detected media ---------- */
 .detect { margin-top: 26px; display: grid; grid-template-columns: 1fr 360px; gap: 26px; flex: 1; min-height: 0 }
 .detect.playlist { grid-template-columns: 1fr 340px }
-.media { background: var(--card); border-radius: var(--r); border: 1px solid var(--line); overflow: hidden; display: flex; flex-direction: column; align-self: start }
+.media { background: var(--card); border-radius: var(--r); border: 1px solid var(--line); overflow: hidden; display: flex; flex-direction: column }
 .thumb { position: relative; aspect-ratio: 16/9; background: var(--g, linear-gradient(135deg, #2E3A59, #8C4B6E 55%, #F0A35E)); overflow: hidden }
 .thumb::after { content: ""; position: absolute; inset: 0; background:
    radial-gradient(circle at 70% 35%, rgba(255,255,255,.35) 0 9%, transparent 10%),
@@ -216,7 +222,7 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 30px; letter-spac
 .ib { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2) }
 .ib svg { width: 16px; height: 16px }
 .ib.p { background: var(--ink); color: var(--on-ink); border-color: var(--ink) }
-.state { font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; font-family: var(--body) }
+.state { font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px }
 .state.ok { color: var(--ok) } .state.err { color: var(--err) } .state.q { color: var(--muted) }
 .qfoot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2) }
 .qfoot .mono { font-family: var(--mono); font-size: 12px }
@@ -237,6 +243,7 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 30px; letter-spac
 .tile h5 { font-family: var(--display); font-weight: 800; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .tile .tm div { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 5px; display: flex; justify-content: space-between; gap: 8px }
 .tile .tm div span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.tile .tm div span:last-child { flex: none; white-space: nowrap }
 .tile.missing { opacity: .55 }
 .wave { position: absolute; inset: auto 14px 14px 14px; height: 38px; display: flex; align-items: flex-end; gap: 3px; z-index: 2 }
 .wave i { flex: 1; background: rgba(255,255,255,.85); border-radius: 2px }
@@ -255,9 +262,11 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 30px; letter-spac
 .box h3 + .kv { border-top: 0; padding-top: 0 }
 .kv .k { font-weight: 600 }
 .kv .k small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px }
-.sel { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--paper); color: var(--ink); max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-select.sel { appearance: none; -webkit-appearance: none; padding-right: 24px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: right 12px center, right 8px center; background-size: 4px 4px; background-repeat: no-repeat }
-input.sel { width: 120px; user-select: text; -webkit-user-select: text }
+.sel { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: var(--paper); color: var(--ink); display: inline-flex; gap: 8px; align-items: center; max-width: 230px }
+.sel::after { content: "▾"; color: var(--muted) }
+.sel .v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.sel select { appearance: none; -webkit-appearance: none; border: 0; outline: 0; background: none; font: inherit; color: inherit; padding: 0; cursor: pointer }
+.sel:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px }
 .tmpl { font-family: var(--mono); font-size: 12px; background: var(--sunk); border-radius: 8px; padding: 10px 12px; margin-top: 4px; color: var(--ink-2); width: 100%; text-align: left; display: block; border: 0; outline: 0; user-select: text; -webkit-user-select: text }
 .tmpl b { color: var(--accent); font-weight: 500 }
 .engine { display: flex; align-items: center; gap: 12px; background: var(--sunk); border-radius: 10px; padding: 12px; min-width: 0 }
@@ -293,10 +302,9 @@ input.sel { width: 120px; user-select: text; -webkit-user-select: text }
 .ok-i svg, .no-i svg { width: 12px; height: 12px }
 .modal .fine { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 12px 2px 16px }
 .agree { display: flex; gap: 12px; align-items: center; font-weight: 700; font-size: 14px; background: var(--accent-soft); border: 1.5px solid var(--accent); border-radius: 12px; padding: 12px 14px; width: 100%; text-align: left }
-.mfoot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-top: 18px; gap: 12px }
-.again { display: flex; gap: 9px; align-items: center; white-space: nowrap; flex: none; font-size: 12.5px; color: var(--ink-2); font-weight: 600 }
-.again .cb { width: 16px; height: 16px }
-.mfoot .row { margin-left: auto }
+.mfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 18px }
+.again { display: flex; gap: 9px; align-items: center; font-size: 12.5px; color: var(--ink-2); font-weight: 600 }
+.again .cb { width: 16px; height: 16px; flex: none }
 .modal .btn.go { font-size: 15px; padding: 11px 20px; box-shadow: 0 3px 0 var(--accent-press) }
 
 @media (prefers-reduced-motion: reduce) {

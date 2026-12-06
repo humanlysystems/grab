@@ -13,6 +13,8 @@ body.mini-window { background: var(--paper) }
 #mini-list { flex: 1; overflow-y: auto; min-height: 0 }
 .mini .it { display: grid; grid-template-columns: 52px 1fr; gap: 10px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--line) }
 .mini .it .thumb { border-radius: 6px }
+/* Lets long titles end in an ellipsis instead of widening the row. */
+.mini .it > div { min-width: 0 }
 .mini .it h6 { font-family: var(--display); font-weight: 800; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .mini .it .track { height: 5px; margin-top: 6px }
 .mini .it small { font-family: var(--mono); font-size: 10.5px; color: var(--muted); display: flex; justify-content: space-between; margin-top: 4px; gap: 8px }

@@ -40,15 +40,19 @@ export function size(bytes) {
   let value = bytes;
   let unit = 0;
   while (value >= 1000 && unit < units.length - 1) { value /= 1000; unit += 1; }
-  const digits = unit === 0 || value >= 100 ? 0 : 1;
-  return `${value.toFixed(digits)} ${units[unit]}`;
+  return `${decimal(value, unit === 0)} ${units[unit]}`;
+}
+
+/** One decimal under 100, without a trailing `.0`: `80 MB`, `14.2 MB` (mocks). */
+function decimal(value, whole = false) {
+  return whole || value >= 100 ? value.toFixed(0) : String(Number(value.toFixed(1)));
 }
 
 /** 263 / 412 MB: both numbers in the larger one's unit. */
 export function sizePair(done, total) {
   const [, unit] = size(total).split(' ');
   const scale = { B: 1, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12 }[unit];
-  const show = (bytes) => (bytes / scale).toFixed(bytes / scale >= 100 || scale === 1 ? 0 : 1);
+  const show = (bytes) => decimal(bytes / scale, scale === 1);
   return `${show(done)} / ${show(total)} ${unit}`;
 }
 

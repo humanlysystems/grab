@@ -4,8 +4,10 @@
 
 import { h, icon, invoke, chip, thumb, clock, size, sizePair, speed, toast, errorText } from './ui.js';
 
+// `listed` is what a tab shows; `states` is what its count includes. Active
+// also lists failures at the bottom so they stay in sight (mock 02).
 const TABS = [
-  { key: 'active', label: 'Active', states: ['running', 'waiting', 'paused'] },
+  { key: 'active', label: 'Active', states: ['running', 'waiting', 'paused'], listed: ['running', 'waiting', 'paused', 'failed'] },
   { key: 'finished', label: 'Finished', states: ['done', 'skipped'] },
   { key: 'failed', label: 'Failed', states: ['failed'] },
 ];
@@ -107,9 +109,10 @@ function refresh() {
     button.setAttribute('aria-selected', String(entry.key === tab));
   });
 
-  const shown = by(TABS.find((entry) => entry.key === tab).states);
-  // Active: running first, then the line in queue order, then paused.
-  const order = { running: 0, waiting: 1, paused: 2 };
+  const current = TABS.find((entry) => entry.key === tab);
+  const shown = by(current.listed ?? current.states);
+  // Active: running first, then the line in queue order, then paused, then failed.
+  const order = { running: 0, waiting: 1, paused: 2, failed: 3 };
   shown.sort((a, b) => (order[a.state] ?? 0) - (order[b.state] ?? 0) || (tab === 'active' ? a.id - b.id : b.id - a.id));
   const elements = shown.map((job, index) => row(job, index));
   if (elements.length) refs.list.replaceChildren(...elements);
@@ -194,7 +197,7 @@ function actions(job) {
     case 'running':
       return job.step ? [act('x', 'Cancel', 'remove')] : [act('pause', 'Pause', 'pause'), act('x', 'Cancel', 'remove')];
     case 'waiting':
-      return [act('pause', 'Pause', 'pause'), act('x', 'Remove', 'remove')];
+      return [act('x', 'Remove', 'remove')];
     case 'paused':
       return [act('play', 'Resume', 'resume', true), act('x', 'Remove', 'remove')];
     case 'done':

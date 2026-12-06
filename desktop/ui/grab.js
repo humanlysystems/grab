@@ -10,7 +10,6 @@ const QUALITIES = [
   { value: '720', content: '720p' },
   { value: '480', content: '480p' },
   { value: '360', content: '360p' },
-  { value: 'best', content: 'best' },
 ];
 const BITRATES = ['320', '256', '192', '128'];
 const PASTE_KEY = navigator.platform.startsWith('Mac') ? '⌘V' : 'Ctrl V';
@@ -208,7 +207,7 @@ function renderEstimate() {
   if (!estimate) return (line.textContent = '');
   if (estimate.problem && isSingle()) return (line.textContent = estimate.problem);
   const known = estimate.est_bytes > 0 ? `≈ ${size(estimate.est_bytes)}` : 'size unknown';
-  const where = isSingle() ? estimate.quality : folderOf(estimate.path);
+  const where = isSingle() ? (estimate.codecs ?? estimate.quality) : folderOf(estimate.path);
   line.textContent = [known, where].filter(Boolean).join(' · ');
   line.title = estimate.path ?? '';
   const dest = root.querySelector('.dest .path');
@@ -221,12 +220,15 @@ const folderOf = (path) => (path ? path.replace(/[/\\][^/\\]*$/, '') : '');
 
 function render() {
   if (!root) return;
-  if (state.status === 'ready' && state.preview) {
+  const previewing = state.status === 'ready' && state.preview;
+  if (previewing) {
     root.replaceChildren(...(isSingle() ? single() : collection()));
     renderEstimate();
   } else {
     root.replaceChildren(urlBar(true), dropArea());
   }
+  // The sidebar folder follows the format being picked (mocks 01 and 04).
+  app.footFormat(previewing ? state.options.format : null);
 }
 
 function urlBar(top) {
@@ -366,17 +368,20 @@ function collection() {
     box.style.top = `${(shown.length - 1 - depth) * 5}px`;
     return box;
   }));
-  const allChosen = ready.length > 0 && ready.every((item) => state.selected.has(item.index));
+  const eligible = selectable();
+  const allChosen = eligible.length > 0 && eligible.every((item) => state.selected.has(item.index));
+  // Mock 04: an MP3 collection counts tracks.
+  const noun = state.options.format === 'mp3' ? ['track', 'tracks'] : ['item', 'items'];
   const list = h('div.pllist', { role: 'group', 'aria-label': 'Items' }, items.map((item, position) => playlistRow(item, position)));
   const column = h('div.collection', {},
     h('div.plhead', {}, stack, h('div', {},
       chip(platform, `${platform} ${state.preview.collection ? 'playlist' : 'links'}`.trim()),
       h('h3', {}, state.preview.collection ?? `${items.length} links`),
-      h('div.sub', {}, `${items.length} ${items.length === 1 ? 'item' : 'items'}${total ? ` · ${clock(total)}` : ''} · `, h('span.accent', {}, `${state.selected.size} selected`)),
+      h('div.sub', {}, `${items.length} ${noun[items.length === 1 ? 0 : 1]}${total ? ` · ${clock(total)}` : ''} · `, h('span.accent', {}, `${state.selected.size} selected`)),
     )),
     h('div.row.spread.pltools', {},
       h('button', { role: 'checkbox', 'aria-checked': String(allChosen), onclick: () => selectAll(!allChosen) }, h('span.cb'), 'Select all'),
-      toggle('Skip already in library', state.options.skipExisting, (on) => { state.options.skipExisting = on; refreshEstimate(); }, 'tg.inline'),
+      toggle('Skip already in library', state.options.skipExisting, (on) => { state.options.skipExisting = on; render(); refreshEstimate(); }, 'tg.inline'),
     ),
     list,
   );
@@ -400,8 +405,14 @@ function playlistRow(item, position) {
   }, h('span.cb'), thumb(item.url, item.thumbnail), title, h('span.d', {}, clock(item.duration_s)));
 }
 
+/** Items "Select all" covers: with skipping on, those already in the library are left out. */
+function selectable() {
+  const ready = state.preview.items.filter((item) => item.ready);
+  return state.options.skipExisting ? ready.filter((item) => item.note !== 'in library') : ready;
+}
+
 function selectAll(on) {
-  state.selected = new Set(on ? state.preview.items.filter((item) => item.ready).map((item) => item.index) : []);
+  state.selected = new Set(on ? selectable().map((item) => item.index) : []);
   render();
   refreshEstimate();
 }
@@ -417,7 +428,10 @@ function panel(items) {
     { value: 'mp3', content: [icon('music'), 'MP3 ', h('small', {}, 'audio')] },
   ], o.format, change('format'));
   const quality = mp4
-    ? choice('pills', 'Quality', QUALITIES.map((q) => ({ ...q, dim: maxSide && q.value !== 'best' && Number(q.value) > maxSide })), o.quality, change('quality'))
+    // The mocks have no `best` pill: a `best` default lights the top pill
+    // but keeps its value until another pill is picked.
+    ? choice('pills', 'Quality', QUALITIES.map((q) => ({ ...q, dim: maxSide && Number(q.value) > maxSide })),
+      o.quality === 'best' ? QUALITIES[0].value : o.quality, change('quality'))
     : choice('pills', 'Bitrate', BITRATES.map((b, i) => ({ value: b, content: i === 0 ? `${b} kbps` : b })), o.bitrate, change('bitrate'));
   const destination = single || mp4
     ? h('div.field', {}, h('span.label', {}, 'Destination'), h('div.dest', {},
