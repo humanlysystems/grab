@@ -1,0 +1,24 @@
+/* Menu-bar mini window (mock 05). */
+body.mini-window { background: var(--paper) }
+.mini { padding: 14px; height: 100vh; display: flex; flex-direction: column }
+.mini-brand { height: 20px; display: block }
+.mhead-row { margin-bottom: 10px }
+.ib.small { width: 28px; height: 28px }
+.mini .mrow { display: flex; gap: 6px; margin-bottom: 12px }
+.mini .mrow .url { margin: 0; flex: 1; box-shadow: none; border-width: 1.5px; padding: 6px 6px 6px 12px; border-radius: 10px }
+.mini .mrow .url input { font-size: 12px }
+.mini .seg { flex: 1; padding: 3px }
+.mini .seg button { padding: 7px; font-size: 13px }
+.mini .btn.go { padding: 8px 14px; font-size: 14px; box-shadow: 0 3px 0 var(--accent-press) }
+#mini-list { flex: 1; overflow-y: auto; min-height: 0 }
+.mini .it { display: grid; grid-template-columns: 52px 1fr; gap: 10px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--line) }
+.mini .it .thumb { border-radius: 6px }
+.mini .it h6 { font-family: var(--display); font-weight: 800; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.mini .it .track { height: 5px; margin-top: 6px }
+.mini .it small { font-family: var(--mono); font-size: 10.5px; color: var(--muted); display: flex; justify-content: space-between; margin-top: 4px; gap: 8px }
+.mini .it small .ok { color: var(--ok) }
+.mini .it small .err { color: var(--err); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.mini .mf { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); padding-top: 10px; border-top: 1px solid var(--line) }
+.mini .mf b { color: var(--ink); font-weight: 700 }
+.mini .empty { padding: 18px 0 }
+.mini-window .toast { left: 14px; right: 14px; bottom: 14px }
