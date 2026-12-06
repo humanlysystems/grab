@@ -272,8 +272,9 @@ h1 { font-family: var(--display); font-weight: 900; font-size: 30px; letter-spac
 .engine { display: flex; align-items: center; gap: 12px; background: var(--sunk); border-radius: 10px; padding: 12px; min-width: 0 }
 .engine .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--ok); box-shadow: 0 0 0 4px rgba(31,157,99,.18) }
 .engine .dot.bad { background: var(--err); box-shadow: 0 0 0 4px rgba(210,59,59,.18) }
-.engine div { font-size: 13px; min-width: 0 }
-.engine code { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
+/* Mock 06 keeps each engine line on one line; longer text ("found on this computer") ends in an ellipsis. */
+.engine div { font-size: 13px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.engine code { font-family: var(--mono); font-size: 12px; color: var(--muted) }
 .notice { font-size: 12.5px; margin-top: 12px; color: var(--ink-2) }
 .notice.err { color: var(--err) }
 

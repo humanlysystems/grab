@@ -309,6 +309,7 @@ pub fn prefs_save(app: AppHandle, state: State<'_, AppState>, prefs: Prefs) -> C
     prefs.save(&state.locations.data_dir).map_err(text)?;
     *state.prefs.lock().map_err(text)? = prefs;
     crate::tray::show(&app, prefs.menu_bar);
+    app.set_theme(prefs.theme.window_theme());
     Ok(())
 }
 

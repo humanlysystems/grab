@@ -66,6 +66,15 @@ function select(key, label, options) {
   }, options.map(([option, text]) => h('option', { value: option, selected: String(option) === current }, text))));
 }
 
+/** Same box as `select`, for a desktop-only preference. */
+function prefSelect(key, label, options) {
+  const current = app.prefs()[key];
+  return h('span.sel', {}, h('select', {
+    'aria-label': label,
+    onchange: (event) => savePrefs({ [key]: event.target.value }),
+  }, options.map(([option, text]) => h('option', { value: option, selected: option === current }, text))));
+}
+
 function kv(label, hint, control, id) {
   return h('div.kv', {}, h('span.k', { id }, label, hint ? h('small', {}, hint) : null), control);
 }
@@ -123,6 +132,7 @@ function render() {
     folderRow('video_dir', 'Video folder'),
     folderRow('audio_dir', 'Audio folder'),
     switchRow('Sub-folder per platform', null, value('platform_dirs'), (on) => save('platform_dirs', on)),
+    kv('Theme', null, prefSelect('theme', 'Theme', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']])),
   );
   const behaviour = h('div.box', {},
     h('h3', {}, icon('clip'), 'Behaviour'),

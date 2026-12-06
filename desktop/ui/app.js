@@ -10,7 +10,7 @@ import { initSettings, loadSettings, showSettings } from './settings.js';
 let current = 'grab';
 let info = {};
 let settings = {};
-let prefs = { watch_clipboard: true, one_click: false, menu_bar: true };
+let prefs = { watch_clipboard: true, one_click: false, menu_bar: true, theme: 'system' };
 /** Format the Grab screen has picked; `null` falls back to the default format. */
 let footFormatShown = null;
 

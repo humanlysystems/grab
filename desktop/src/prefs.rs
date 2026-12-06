@@ -19,6 +19,30 @@ pub struct Prefs {
     pub one_click: bool,
     /// Tray icon with the mini window.
     pub menu_bar: bool,
+    /// Light, dark, or whatever the system uses.
+    pub theme: ThemeChoice,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeChoice {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemeChoice {
+    /// The app-wide window theme; `None` follows the system. The web views
+    /// follow it too, so the stylesheet's `prefers-color-scheme` rules and
+    /// the logo `<picture>` sources switch without a second code path.
+    pub const fn window_theme(self) -> Option<tauri::Theme> {
+        match self {
+            Self::System => None,
+            Self::Light => Some(tauri::Theme::Light),
+            Self::Dark => Some(tauri::Theme::Dark),
+        }
+    }
 }
 
 impl Default for Prefs {
@@ -27,6 +51,7 @@ impl Default for Prefs {
             watch_clipboard: true,
             one_click: false,
             menu_bar: true,
+            theme: ThemeChoice::System,
         }
     }
 }
@@ -69,5 +94,19 @@ mod tests {
         assert_eq!(Prefs::load(data_dir.path()), changed);
         fs::write(data_dir.path().join(PREFS_FILE), "{").unwrap();
         assert_eq!(Prefs::load(data_dir.path()), Prefs::default());
+    }
+
+    #[test]
+    fn theme_is_saved_by_name_and_older_files_follow_the_system() {
+        let dark = Prefs {
+            theme: ThemeChoice::Dark,
+            ..Prefs::default()
+        };
+        let json = serde_json::to_string(&dark).unwrap();
+        assert!(json.contains(r#""theme":"dark""#), "{json}");
+        let older: Prefs = serde_json::from_str(r#"{"one_click":true}"#).unwrap();
+        assert_eq!(older.theme, ThemeChoice::System);
+        assert_eq!(ThemeChoice::System.window_theme(), None);
+        assert_eq!(ThemeChoice::Light.window_theme(), Some(tauri::Theme::Light));
     }
 }

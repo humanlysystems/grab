@@ -111,6 +111,7 @@ fn setup(app: &mut tauri::App, locations: Locations) -> Result<(), Box<dyn std::
     });
     let queue = Queue::new(Arc::clone(&runner) as Arc<dyn jobs::Runner>, notify, slots);
     let prefs = Prefs::load(&locations.data_dir);
+    app.handle().set_theme(prefs.theme.window_theme());
     app.manage(AppState {
         locations,
         runner,
