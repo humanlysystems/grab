@@ -3,13 +3,16 @@
 //! cannot hang grab.
 
 use std::ffi::OsString;
-use std::io::{self, Read};
+use std::io::{self, BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use thiserror::Error;
+
+use crate::cancel::CancelFlag;
 
 /// Variables an engine process may inherit: enough to find executables, a
 /// home and a temp directory, and the text encoding. Proxy, cookie and
@@ -112,6 +115,106 @@ pub fn run_probe(mut command: Command, timeout: Duration) -> Result<ProbeOutput,
     })
 }
 
+/// Which pipe a line of engine output came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputStream {
+    Stdout,
+    Stderr,
+}
+
+/// How a streamed process ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finished {
+    pub success: bool,
+    /// The last `ERROR:` line on stderr, else the last non-empty one.
+    pub error_line: String,
+}
+
+#[derive(Debug, Error)]
+pub enum StreamingError {
+    #[error("cannot start: {0}")]
+    Spawn(io::Error),
+    #[error("cancelled")]
+    Cancelled,
+}
+
+/// Runs a long command, handing every output line to `on_line` as it
+/// arrives. The process is killed as soon as `cancel` is set.
+pub fn run_streaming(
+    mut command: Command,
+    cancel: &CancelFlag,
+    on_line: &mut dyn FnMut(OutputStream, &str),
+) -> Result<Finished, StreamingError> {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(StreamingError::Spawn)?;
+    let (sender, receiver) = mpsc::channel();
+    let readers = [
+        send_lines(child.stdout.take(), OutputStream::Stdout, sender.clone()),
+        send_lines(child.stderr.take(), OutputStream::Stderr, sender),
+    ];
+    let mut error_line = String::new();
+    let mut saw_error_prefix = false;
+    loop {
+        if cancel.is_cancelled() {
+            // Ignoring kill and wait errors: the process may have just exited.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(StreamingError::Cancelled);
+        }
+        match receiver.recv_timeout(POLL_INTERVAL * 5) {
+            Ok((stream, line)) => {
+                if stream == OutputStream::Stderr && !line.trim().is_empty() {
+                    let is_error = line.starts_with("ERROR:");
+                    if is_error || !saw_error_prefix {
+                        line.trim().clone_into(&mut error_line);
+                        saw_error_prefix |= is_error;
+                    }
+                }
+                on_line(stream, &line);
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    readers.into_iter().for_each(|reader| {
+        // A reader thread only ends by finishing its pipe; nothing to report.
+        let _ = reader.join();
+    });
+    let status = child.wait().map_err(StreamingError::Spawn)?;
+    Ok(Finished {
+        success: status.success(),
+        error_line,
+    })
+}
+
+fn send_lines(
+    pipe: Option<impl Read + Send + 'static>,
+    stream: OutputStream,
+    sender: mpsc::Sender<(OutputStream, String)>,
+) -> thread::JoinHandle<()> {
+    thread::spawn(move || {
+        let Some(pipe) = pipe else { return };
+        let mut reader = BufReader::new(pipe);
+        let mut bytes = Vec::with_capacity(256);
+        loop {
+            bytes.clear();
+            match reader.read_until(b'\n', &mut bytes) {
+                Ok(0) | Err(_) => return,
+                Ok(_) => {
+                    let line = String::from_utf8_lossy(&bytes);
+                    let line = line.trim_end_matches(['\n', '\r']).to_owned();
+                    if sender.send((stream, line)).is_err() {
+                        return;
+                    }
+                }
+            }
+        }
+    })
+}
+
 /// `None` means the process was ended by a signal.
 fn status_text(code: Option<i32>) -> String {
     code.map_or_else(|| "a signal".to_owned(), |code| format!("status {code}"))
@@ -157,7 +260,11 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use super::{ALLOWED_VARIABLES, ProbeError, isolated_command, run_probe, yt_dlp_command};
+    use super::{
+        ALLOWED_VARIABLES, OutputStream, ProbeError, StreamingError, isolated_command, run_probe,
+        run_streaming, yt_dlp_command,
+    };
+    use crate::cancel::CancelFlag;
 
     fn fake_env(name: &str) -> Option<OsString> {
         match name {
@@ -238,5 +345,37 @@ mod tests {
             run_probe(command, Duration::from_secs(5)),
             Err(ProbeError::Spawn(_))
         ));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn streaming_hands_over_lines_and_keeps_the_error_line() {
+        let mut command = isolated_command(Path::new("/bin/sh"), fake_env);
+        command.args([
+            "-c",
+            "echo out; echo 'ERROR: bad' >&2; echo later >&2; exit 1",
+        ]);
+        let mut lines = Vec::new();
+        let finished = run_streaming(command, &CancelFlag::new(), &mut |stream, line| {
+            lines.push((stream, line.to_owned()));
+        })
+        .unwrap();
+        assert!(!finished.success);
+        assert_eq!(finished.error_line, "ERROR: bad");
+        assert!(lines.contains(&(OutputStream::Stdout, "out".to_owned())));
+        assert!(lines.contains(&(OutputStream::Stderr, "later".to_owned())));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn streaming_stops_when_cancelled() {
+        let mut command = isolated_command(Path::new("/bin/sh"), fake_env);
+        command.args(["-c", "sleep 5"]);
+        let cancel = CancelFlag::new();
+        cancel.cancel();
+        let started = std::time::Instant::now();
+        let error = run_streaming(command, &cancel, &mut |_, _| {}).unwrap_err();
+        assert!(matches!(error, StreamingError::Cancelled));
+        assert!(started.elapsed() < Duration::from_secs(2));
     }
 }

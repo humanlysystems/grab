@@ -10,13 +10,16 @@
 //! parsing, name templates, configuration and the usage-terms record.
 //! Downloading is added in later releases.
 
+pub mod cancel;
 pub mod config;
 pub mod engine;
 pub mod error;
 pub mod exit;
+pub mod extract;
 pub mod format;
 pub mod items;
 pub mod locations;
+pub mod media;
 pub mod run_control;
 pub mod settings;
 pub mod source;
