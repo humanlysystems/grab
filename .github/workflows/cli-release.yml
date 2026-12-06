@@ -29,6 +29,9 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             exe: .exe
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            exe: .exe
           # Ubuntu 22.04 keeps the glibc requirement at 2.35.
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu

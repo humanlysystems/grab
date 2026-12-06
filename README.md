@@ -12,8 +12,10 @@ Download the installer for your system from the [Releases](https://github.com/hu
 |---|---|
 | macOS, Apple silicon | `grab_<version>_aarch64.dmg` |
 | macOS, Intel | `grab_<version>_x64.dmg` |
-| Windows 10 and 11 | `grab_<version>_x64-setup.exe` or `.msi` |
-| Linux | `.AppImage`, `.deb` or `.rpm` |
+| Windows 10 and 11, x64 | `grab_<version>_x64-setup.exe` or `.msi` |
+| Windows 11, ARM64 | `grab_<version>_arm64-setup.exe` |
+| Linux, x86-64 | `grab_<version>_amd64.AppImage`, `.deb` or `.rpm` |
+| Linux, ARM64 | `grab_<version>_aarch64.AppImage`, `.deb` or `.rpm` |
 
 The download engine is inside the app, so there is nothing else to install.
 
@@ -35,7 +37,8 @@ Download the archive for your system from the [Releases](https://github.com/huma
 |---|---|
 | macOS, Apple silicon | `grab-<version>-aarch64-apple-darwin.tar.gz` |
 | macOS, Intel | `grab-<version>-x86_64-apple-darwin.tar.gz` |
-| Windows | `grab-<version>-x86_64-pc-windows-msvc.zip` |
+| Windows, x64 | `grab-<version>-x86_64-pc-windows-msvc.zip` |
+| Windows, ARM64 | `grab-<version>-aarch64-pc-windows-msvc.zip` |
 | Linux, x86-64 | `grab-<version>-x86_64-unknown-linux-gnu.tar.gz` |
 | Linux, ARM64 | `grab-<version>-aarch64-unknown-linux-gnu.tar.gz` |
 

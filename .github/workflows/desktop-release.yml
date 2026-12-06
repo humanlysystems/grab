@@ -31,10 +31,22 @@ jobs:
             ytdlp: yt-dlp.exe
             ffmpeg: win64
             exe: .exe
+          # The WiX toolset Tauri uses cannot make ARM64 .msi files, so this
+          # job builds the NSIS installer only.
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            ytdlp: yt-dlp_arm64.exe
+            ffmpeg: winarm64
+            exe: .exe
+            bundles: --bundles nsis
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             ytdlp: yt-dlp_linux
             ffmpeg: linux64
+          - os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            ytdlp: yt-dlp_linux_aarch64
+            ffmpeg: linuxarm64
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -135,7 +147,7 @@ jobs:
 
       - name: Build
         working-directory: desktop
-        run: cargo tauri build --target ${{ matrix.target }} --config tauri.release.conf.json
+        run: cargo tauri build --target ${{ matrix.target }} --config tauri.release.conf.json ${{ matrix.bundles }}
 
       - name: Upload to the draft release
         env:
