@@ -43,6 +43,9 @@ pub struct RunOptions<'a> {
     pub engine: &'a Engine,
     pub read_env: EnvReader,
     pub cancel: &'a CancelFlag,
+    /// When resolution began: the summary's elapsed time covers the whole
+    /// run, not only phase 6.
+    pub started: Instant,
 }
 
 /// Phase 5 (spec §6.1): `--trim` needs exactly one item. Duplicates do not
@@ -69,7 +72,6 @@ pub fn execute(
     options: &RunOptions<'_>,
     sink: &dyn EventSink,
 ) -> Summary {
-    let started = Instant::now();
     let mut tally = Tally::default();
     let shared = SharedState::open(options, sink);
     let library = load_library(options, sink);
@@ -99,7 +101,7 @@ pub fn execute(
         shared.release(options.data_dir, sink);
     }
     let summary = Summary {
-        elapsed_s: started.elapsed().as_secs_f64(),
+        elapsed_s: options.started.elapsed().as_secs_f64(),
         ..tally.summary
     };
     sink.emit(&Event::Summary(summary));

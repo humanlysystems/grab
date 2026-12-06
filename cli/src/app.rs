@@ -5,6 +5,7 @@ use std::fmt::Display;
 use std::fs;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use grabbr::cancel::CancelFlag;
 use grabbr::config::{ConfigSource, load_config};
@@ -178,6 +179,7 @@ fn download(
 ) -> Result<ExitStatus, Failure> {
     let cli = options.cli;
     let settings = options.settings;
+    let started = Instant::now();
     let cancel = io.cancel;
     let extractor = YtDlp::new(engine.clone(), settings.retries, env_var);
     let live = io.stderr_is_live.then_some(LiveOptions {
@@ -225,6 +227,7 @@ fn download(
         engine: &engine,
         read_env: env_var,
         cancel,
+        started,
     };
     // Resolution emits no events, so JSON lines start only here, after the
     // phase 5 check (spec §3.5: nothing is written when it fails).
