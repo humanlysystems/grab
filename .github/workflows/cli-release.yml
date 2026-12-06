@@ -1,0 +1,80 @@
+# Builds the `grab` command-line tool for each platform and attaches one
+# archive per platform, with its SHA-256 file, to a draft release.
+# Runs on tags like `cli-v0.1.0`; the release stays a draft until it is
+# published by hand.
+#
+# The archive holds the binary only. The CLI finds yt-dlp, ffmpeg, ffprobe
+# and deno in grab's data folder or on PATH (spec §11.2); `grab --update-engine`
+# installs yt-dlp there and `grab --doctor` names anything missing.
+
+name: cli release
+
+on:
+  push:
+    tags: ["cli-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            exe: .exe
+          # Ubuntu 22.04 keeps the glibc requirement at 2.35.
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --locked -p grab --target ${{ matrix.target }}
+
+      - name: Check it runs
+        run: target/${{ matrix.target }}/release/grab${{ matrix.exe }} --version
+
+      - name: Package
+        id: package
+        run: |
+          version=${GITHUB_REF_NAME#cli-v}
+          name=grab-$version-${{ matrix.target }}
+          mkdir -p "dist/$name"
+          cp "target/${{ matrix.target }}/release/grab${{ matrix.exe }}" README.md LICENSE-MIT LICENSE-APACHE "dist/$name/"
+          cd dist
+          if [ "$RUNNER_OS" = Windows ]; then
+            archive=$name.zip
+            7z a -tzip "$archive" "$name" > /dev/null
+          else
+            archive=$name.tar.gz
+            tar -czf "$archive" "$name"
+          fi
+          # One checksum file per archive, so parallel jobs never edit the same asset.
+          if command -v sha256sum > /dev/null; then sha256sum "$archive"; else shasum -a 256 "$archive"; fi > "$archive.sha256"
+          echo "archive=dist/$archive" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=${GITHUB_REF_NAME}
+          # Every matrix job tries to create the draft; only the first succeeds.
+          gh release create "$tag" --draft --title "grab CLI ${tag#cli-v}" --notes "" || true
+          gh release upload "$tag" "${{ steps.package.outputs.archive }}" "${{ steps.package.outputs.archive }}.sha256" --clobber

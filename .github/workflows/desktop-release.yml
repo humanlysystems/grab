@@ -18,11 +18,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-15
             target: aarch64-apple-darwin
             ytdlp: yt-dlp_macos
             ffmpeg: macos/arm64
-          - os: macos-13
+          - os: macos-15-intel
             target: x86_64-apple-darwin
             ytdlp: yt-dlp_macos
             ffmpeg: macos/amd64
@@ -81,17 +81,28 @@ jobs:
       # ffmpeg and ffprobe: static builds. Windows and Linux use the BtbN
       # builds (checksums published with the release); macOS uses the
       # martin-riedl.de builds, which ship a .sha256 next to each archive.
+      # BtbN's `latest` release is re-uploaded every day and returns 404 while
+      # that runs, so this takes the newest dated `autobuild-*` release, whose
+      # files never change, and its newest stable branch rather than master.
       - name: Fetch ffmpeg (Windows, Linux)
         if: runner.os != 'macOS'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          base=https://github.com/BtbN/FFmpeg-Builds/releases/download/latest
-          name=ffmpeg-master-latest-${{ matrix.ffmpeg }}-gpl
           ext=$([ "$RUNNER_OS" = Windows ] && echo zip || echo tar.xz)
-          curl -fsSL -o "work/$name.$ext" "$base/$name.$ext"
-          curl -fsSL -o work/checksums.sha256 "$base/checksums.sha256"
-          (cd work && grep " $name.$ext\$" checksums.sha256 | sha256sum -c -)
-          if [ "$ext" = zip ]; then unzip -o -q "work/$name.$ext" -d work; else tar -xJf "work/$name.$ext" -C work; fi
-          cp "work/$name/bin/ffmpeg$EXE" "work/$name/bin/ffprobe$EXE" "$ENGINE/"
+          tag=$(gh api "repos/BtbN/FFmpeg-Builds/releases?per_page=10" \
+            --jq '[.[] | select(.tag_name | startswith("autobuild-"))][0].tag_name')
+          asset=$(gh api "repos/BtbN/FFmpeg-Builds/releases/tags/$tag" --jq '.assets[].name' \
+            | grep -E "^ffmpeg-n[0-9.]+-.*-${{ matrix.ffmpeg }}-gpl-[0-9.]+\.$ext\$" | sort -V | tail -1)
+          test -n "$asset"
+          base=https://github.com/BtbN/FFmpeg-Builds/releases/download/$tag
+          curl -fsSL --retry 3 -o "work/$asset" "$base/$asset"
+          curl -fsSL --retry 3 -o work/checksums.sha256 "$base/checksums.sha256"
+          (cd work && grep " $asset\$" checksums.sha256 | sha256sum -c -)
+          mkdir -p work/ffmpeg
+          if [ "$ext" = zip ]; then unzip -o -q "work/$asset" -d work/ffmpeg; else tar -xJf "work/$asset" -C work/ffmpeg; fi
+          bin=$(dirname "$(find work/ffmpeg -path "*/bin/ffmpeg$EXE" | head -1)")
+          cp "$bin/ffmpeg$EXE" "$bin/ffprobe$EXE" "$ENGINE/"
 
       - name: Fetch ffmpeg (macOS)
         if: runner.os == 'macOS'

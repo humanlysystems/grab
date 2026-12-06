@@ -29,15 +29,26 @@ The first launch shows the usage terms. Downloads start only after you accept th
 
 ## Command-line tool
 
-The CLI builds from source with Rust 1.89 or newer:
+Download the archive for your system from the [Releases](https://github.com/humanlysystems/grab/releases) page, unpack it and put `grab` on your `PATH`:
+
+| System | File |
+|---|---|
+| macOS, Apple silicon | `grab-<version>-aarch64-apple-darwin.tar.gz` |
+| macOS, Intel | `grab-<version>-x86_64-apple-darwin.tar.gz` |
+| Windows | `grab-<version>-x86_64-pc-windows-msvc.zip` |
+| Linux, x86-64 | `grab-<version>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux, ARM64 | `grab-<version>-aarch64-unknown-linux-gnu.tar.gz` |
+
+Each archive has a `.sha256` file next to it. Or build it from source with Rust 1.89 or newer:
 
 ```bash
 cargo install --git https://github.com/humanlysystems/grab grab
 ```
 
-It uses `yt-dlp`, `ffmpeg`, `ffprobe` and `deno` from your `PATH`. Check that it finds them:
+The CLI uses `yt-dlp`, `ffmpeg`, `ffprobe` and `deno`. It looks in grab's data folder first, then on your `PATH`. `grab --update-engine` installs yt-dlp into the data folder; install ffmpeg and deno with your package manager, for example `brew install ffmpeg deno`. Then check that grab finds everything:
 
 ```bash
+grab --update-engine
 grab --doctor
 ```
 
