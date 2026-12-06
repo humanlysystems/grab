@@ -159,6 +159,8 @@ pub enum VideoCodec {
     Hevc,
     Av1,
     Vp9,
+    /// Not reported, in a container whose video can be copied into MP4.
+    Unknown,
     Other,
 }
 

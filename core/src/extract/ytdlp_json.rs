@@ -63,6 +63,8 @@ struct FormatJson<'a> {
     vcodec: Option<Cow<'a, str>>,
     #[serde(borrow, default)]
     acodec: Option<Cow<'a, str>>,
+    #[serde(borrow, default)]
+    ext: Option<Cow<'a, str>>,
     #[serde(default)]
     width: Option<f64>,
     #[serde(default)]
@@ -212,14 +214,45 @@ fn iso_date(compact: &str) -> Option<String> {
     valid.then(|| format!("{}-{}-{}", &compact[..4], &compact[4..6], &compact[6..]))
 }
 
-/// yt-dlp writes `"none"` for a missing video or audio part.
-fn present_codec(codec: Option<&str>) -> Option<&str> {
-    codec.filter(|codec| !codec.is_empty() && *codec != "none")
+/// Containers whose video, whatever the codec, can be copied into MP4.
+const MP4_FAMILY: [&str; 3] = ["mp4", "m4v", "mov"];
+const VIDEO_CONTAINERS: [&str; 9] = [
+    "mp4", "m4v", "mov", "webm", "mkv", "flv", "avi", "ogv", "3gp",
+];
+
+/// yt-dlp writes `"none"` for a part a stream does not have and leaves the
+/// codec out when it is unknown. An unknown video codec in an MP4-family
+/// container fits MP4 and ranks after every known codec (spec §4.1).
+fn video_codec(format: &FormatJson<'_>) -> Option<VideoCodec> {
+    match format.vcodec.as_deref() {
+        Some("none") => None,
+        Some(codec) if !codec.is_empty() => Some(VideoCodec::from_engine(codec)),
+        _ => {
+            let ext = format.ext.as_deref().unwrap_or("");
+            let has_frame = format.width.is_some() || format.height.is_some();
+            if MP4_FAMILY.contains(&ext) {
+                Some(VideoCodec::Unknown)
+            } else if has_frame || VIDEO_CONTAINERS.contains(&ext) {
+                Some(VideoCodec::Other)
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// An unknown audio codec counts as audio that is converted, never copied.
+fn audio_codec(format: &FormatJson<'_>) -> Option<String> {
+    match format.acodec.as_deref() {
+        Some("none") => None,
+        Some(codec) if !codec.is_empty() => Some(codec.to_owned()),
+        _ => Some("unknown".to_owned()),
+    }
 }
 
 fn stream(format: FormatJson<'_>) -> Stream {
-    let video_codec = present_codec(format.vcodec.as_deref()).map(VideoCodec::from_engine);
-    let audio_codec = present_codec(format.acodec.as_deref()).map(str::to_owned);
+    let video_codec = video_codec(&format);
+    let audio_codec = audio_codec(&format);
     let note = format
         .format_note
         .as_deref()
@@ -329,6 +362,34 @@ mod tests {
         "subtitles": {"en": [{"ext": "vtt", "url": "https://s.example/en.vtt"}]},
         "automatic_captions": {"de": [{"ext": "srt", "url": "https://s.example/x?tlang=de"}]}
     }"#;
+
+    #[test]
+    fn unknown_codecs_follow_the_container() {
+        let json = r#"{"id": "b", "formats": [
+            {"format_id": "0", "ext": "ogv", "width": 533, "height": 300},
+            {"format_id": "1", "ext": "mp4", "width": 640, "height": 360},
+            {"format_id": "2", "ext": "mp3"},
+            {"format_id": "3", "ext": "mhtml", "vcodec": "none", "acodec": "none"}
+        ]}"#;
+        let info = parse_item(json, "u").unwrap();
+        let codecs: Vec<_> = info
+            .streams
+            .iter()
+            .map(|stream| stream.video_codec)
+            .collect();
+        assert_eq!(
+            codecs,
+            [
+                Some(VideoCodec::Other),
+                Some(VideoCodec::Unknown),
+                None,
+                None
+            ]
+        );
+        assert!(info.streams[1].has_audio() && !info.streams[1].audio_is_aac());
+        assert!(info.streams[2].has_audio());
+        assert!(!info.streams[3].has_audio());
+    }
 
     #[test]
     fn single_item_keeps_metadata_and_streams() {
