@@ -1,6 +1,8 @@
 //! The engine bundle: the external programs grab downloads and converts
 //! media with (spec §1.2).
 
+pub mod version;
+
 /// One program of the engine bundle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EnginePart {
@@ -49,7 +51,11 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn file_name_is_the_plain_name_on_unix() {
-        assert!(EnginePart::ALL.iter().all(|part| part.file_name() == part.name()));
+        assert!(
+            EnginePart::ALL
+                .iter()
+                .all(|part| part.file_name() == part.name())
+        );
     }
 
     #[test]
