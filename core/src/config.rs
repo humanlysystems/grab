@@ -22,7 +22,6 @@ pub struct FileConfig {
     pub bitrate: Option<AudioBitrate>,
     pub video_dir: Option<PathBuf>,
     pub audio_dir: Option<PathBuf>,
-    pub platform_dirs: Option<bool>,
     pub single_name: Option<Template>,
     pub collection_name: Option<Template>,
     pub thumbnail: Option<bool>,
@@ -119,7 +118,6 @@ pub fn parse_config(
             "bitrate" => values.bitrate = Some(integer_value(key, value)?),
             "video_dir" => values.video_dir = Some(path_value(key, value, config_directory, home)?),
             "audio_dir" => values.audio_dir = Some(path_value(key, value, config_directory, home)?),
-            "platform_dirs" => values.platform_dirs = Some(bool_value(key, value)?),
             "name" => values.single_name = Some(string_value(key, value)?),
             "collection_name" => values.collection_name = Some(string_value(key, value)?),
             "thumbnail" => values.thumbnail = Some(bool_value(key, value)?),
@@ -316,7 +314,6 @@ mod tests {
             bitrate = 192
             video_dir = "~/Videos/mine"
             audio_dir = "music"
-            platform_dirs = false
             name = "{title}"
             collection_name = "{index} {title}"
             thumbnail = false
@@ -343,7 +340,6 @@ mod tests {
             Some(Path::new("/home/ana/Videos/mine"))
         );
         assert_eq!(values.audio_dir.as_deref(), Some(Path::new("/cfg/music")));
-        assert_eq!(values.platform_dirs, Some(false));
         assert_eq!(
             values.single_name.as_ref().map(Template::as_str),
             Some("{title}")

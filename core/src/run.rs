@@ -20,7 +20,7 @@ use crate::extract::ytdlp::EnvReader;
 use crate::format::{Format, VideoQuality};
 use crate::library::Library;
 use crate::media::{FailureCode, ItemFailure};
-use crate::paths::{Occupant, choose_path, item_base_dir, occupant_on_disk};
+use crate::paths::{Occupant, choose_path, occupant_on_disk};
 use crate::pipeline::WORK_USED_MARKER;
 use crate::pipeline::{ItemContext, ItemJob, ItemOutcome, run_item};
 use crate::process::{Bounds, Ffmpeg};
@@ -461,14 +461,19 @@ impl Planning<'_> {
         let rendered = template
             .render(&values)
             .map_err(|error| ItemFailure::new(FailureCode::InvalidName, error.to_string()))?;
-        let base_dir = item_base_dir(self.output_dir, settings.platform_dirs, platform.as_str());
-        let final_path = choose_path(&base_dir, &rendered, settings.overwrite, &mut |path| {
-            if reserved.contains(path) || self.held_elsewhere.contains(path) {
-                Occupant::Reserved
-            } else {
-                occupant_on_disk(path)
-            }
-        })?;
+        // Files go straight into the download directory: grab makes no per-site folders (spec §5.1).
+        let final_path = choose_path(
+            self.output_dir,
+            &rendered,
+            settings.overwrite,
+            &mut |path| {
+                if reserved.contains(path) || self.held_elsewhere.contains(path) {
+                    Occupant::Reserved
+                } else {
+                    occupant_on_disk(path)
+                }
+            },
+        )?;
         reserved.insert(final_path.clone());
         let stream_ids = selection.stream_ids();
         let video_stream = selection.video.map(|stream| stream.id.clone());

@@ -41,11 +41,6 @@ pub struct Cli {
     /// Directory for both formats in this run
     #[arg(short = 'o', long = "download-to", value_name = "DIR")]
     pub download_to: Option<PathBuf>,
-    #[arg(long, overrides_with = "no_platform_dirs")]
-    pub platform_dirs: bool,
-    /// Do not create <Platform>/ subfolders
-    #[arg(long, overrides_with = "platform_dirs")]
-    pub no_platform_dirs: bool,
     /// File name template
     #[arg(short = 'n', long, value_name = "TEMPLATE")]
     pub name: Option<Template>,
@@ -145,7 +140,6 @@ impl Cli {
             quality: self.quality,
             bitrate: self.bitrate,
             download_to: self.download_to.clone(),
-            platform_dirs: switch_pair(self.platform_dirs, self.no_platform_dirs),
             name: self.name.clone(),
             thumbnail: switch_pair(self.thumbnail, self.no_thumbnail),
             tags: switch_pair(self.tags, self.no_tags),
@@ -168,8 +162,6 @@ impl Cli {
     pub fn has_download_options(&self) -> bool {
         let switches = [
             self.audio,
-            self.platform_dirs,
-            self.no_platform_dirs,
             self.overwrite,
             self.no_overwrite,
             self.no_subs,

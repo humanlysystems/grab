@@ -68,11 +68,6 @@ export function clock(seconds) {
   return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}` : `${minutes}:${secs}`;
 }
 
-const CHIP_CLASS = { YouTube: 'yt', TikTok: 'tt', Instagram: 'ig', Vimeo: 'vm', X: 'x', SoundCloud: 'sc' };
-
-export function chip(platform, label = platform) {
-  return h(`span.chip.${CHIP_CLASS[platform] ?? 'other'}`, {}, h('span.dot'), label);
-}
 
 // The mocks' placeholder gradients, picked by a stable hash of the item.
 const GRADIENTS = [

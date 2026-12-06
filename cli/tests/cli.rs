@@ -357,9 +357,9 @@ mod with_fake_engine {
     }
 
     #[test]
-    fn downloads_one_video_into_its_platform_folder() {
+    fn downloads_one_video_into_the_download_folder() {
         let (home, config, output) = ready_home();
-        let saved = output.join("Vimeo/Ana – Clip one [clip1].mp4");
+        let saved = output.join("Ana – Clip one [clip1].mp4");
         grab_with(home.path(), &config, &output)
             .arg("https://v.example/clip1")
             .assert()
@@ -379,7 +379,7 @@ mod with_fake_engine {
     fn downloads_mp3_with_loudness_normalisation() {
         let (home, config, output) = ready_home();
         grab_with(home.path(), &config, &output)
-            .args(["-x", "--normalize", "--no-platform-dirs", "-n", "{title}"])
+            .args(["-x", "--normalize", "-n", "{title}"])
             .arg("https://v.example/clip1")
             .assert()
             .code(0);
@@ -389,17 +389,17 @@ mod with_fake_engine {
     #[test]
     fn collection_items_duplicates_and_collisions() {
         let (home, config, output) = ready_home();
-        fs::create_dir_all(output.join("Vimeo/Sets")).unwrap();
-        fs::write(output.join("Vimeo/Sets/1 – Clip one.mp4"), b"old").unwrap();
+        fs::create_dir_all(output.join("Sets")).unwrap();
+        fs::write(output.join("Sets/1 – Clip one.mp4"), b"old").unwrap();
         grab_with(home.path(), &config, &output)
             .args(["https://v.example/album", "https://v.example/clip2"])
             .assert()
             .code(0)
-            .stderr(predicate::str::contains("Vimeo/Sets/1 – Clip one (2).mp4"))
-            .stderr(predicate::str::contains("Vimeo/Sets/2 – Clip two.mp4"))
+            .stderr(predicate::str::contains("Sets/1 – Clip one (2).mp4"))
+            .stderr(predicate::str::contains("Sets/2 – Clip two.mp4"))
             .stderr(predicate::str::contains("↷ skipped (duplicate) Clip two"));
         assert_eq!(
-            fs::read(output.join("Vimeo/Sets/1 – Clip one.mp4")).unwrap(),
+            fs::read(output.join("Sets/1 – Clip one.mp4")).unwrap(),
             b"old"
         );
     }
@@ -433,7 +433,7 @@ mod with_fake_engine {
     #[test]
     fn overwrite_replaces_an_existing_file() {
         let (home, config, output) = ready_home();
-        let target = output.join("Vimeo/Ana – Clip one [clip1].mp4");
+        let target = output.join("Ana – Clip one [clip1].mp4");
         fs::create_dir_all(target.parent().unwrap()).unwrap();
         fs::write(&target, b"old").unwrap();
         grab_with(home.path(), &config, &output)
@@ -448,9 +448,9 @@ mod with_fake_engine {
         let (home, config, output) = ready_home();
         let elsewhere = tempfile::tempdir().unwrap();
         fs::create_dir_all(&output).unwrap();
-        std::os::unix::fs::symlink(elsewhere.path(), output.join("Vimeo")).unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), output.join("sub")).unwrap();
         grab_with(home.path(), &config, &output)
-            .arg("https://v.example/clip1")
+            .args(["-n", "sub/{title}", "https://v.example/clip1"])
             .assert()
             .code(1)
             .stderr(predicate::str::contains("symbolic link"));
@@ -540,7 +540,7 @@ mod with_fake_engine {
             .iter()
             .find(|event| event["event"] == "done")
             .unwrap();
-        let saved = output.join("Vimeo/Ana – Clip one [clip1].mp4");
+        let saved = output.join("Ana – Clip one [clip1].mp4");
         assert_eq!(done["path"], saved.to_str().unwrap());
 
         assert_eq!(names_for(&events, "3"), ["failed"]);
@@ -592,7 +592,7 @@ mod with_fake_engine {
             .assert()
             .code(0)
             .stderr(predicate::str::contains(
-                "Clip one · Vimeo · 0:30 · 720p · unknown → ",
+                "Clip one · 0:30 · 720p · unknown → ",
             ))
             .stderr(predicate::str::contains("planned 1"));
         assert!(!output.exists());

@@ -1,7 +1,7 @@
 # grabbr
 
-Core library of **grab**, a tool that downloads videos and audio from sites
-such as YouTube, TikTok, Instagram and Vimeo and saves them as MP4 or MP3.
+Core library of **grab**, a tool that downloads videos and audio from web
+pages and saves them as MP4 or MP3.
 
 The `grab` command-line tool and the grab desktop app are thin front-ends
 over this crate. Their shared behaviour is specified in

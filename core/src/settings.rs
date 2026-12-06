@@ -20,7 +20,6 @@ pub struct CliOverrides {
     pub quality: Option<VideoQuality>,
     pub bitrate: Option<AudioBitrate>,
     pub download_to: Option<PathBuf>,
-    pub platform_dirs: Option<bool>,
     pub name: Option<Template>,
     pub thumbnail: Option<bool>,
     pub tags: Option<bool>,
@@ -41,7 +40,6 @@ pub struct Settings {
     pub bitrate: AudioBitrate,
     pub video_dir: PathBuf,
     pub audio_dir: PathBuf,
-    pub platform_dirs: bool,
     pub single_name: Template,
     pub collection_name: Template,
     pub thumbnail: bool,
@@ -96,7 +94,6 @@ impl Settings {
                 .download_to
                 .or(file.audio_dir)
                 .unwrap_or_else(|| locations.default_audio_dir.clone()),
-            platform_dirs: cli.platform_dirs.or(file.platform_dirs).unwrap_or(true),
             single_name: cli
                 .name
                 .clone()
@@ -161,9 +158,7 @@ mod tests {
         assert_eq!(settings.format, Format::Mp4);
         assert_eq!(settings.quality, VideoQuality::DEFAULT);
         assert_eq!(settings.output_dir(), Path::new("/home/ana/Videos/grab"));
-        assert!(
-            settings.platform_dirs && settings.thumbnail && settings.tags && settings.skip_existing
-        );
+        assert!(settings.thumbnail && settings.tags && settings.skip_existing);
         assert!(!settings.normalize && !settings.overwrite);
         assert_eq!(settings.jobs, Jobs::DEFAULT);
     }

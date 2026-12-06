@@ -17,7 +17,7 @@ Words used with fixed meaning:
 
 ## 1. Context
 
-`grab` downloads videos and audio from sites such as YouTube, TikTok, Instagram, Vimeo, X and SoundCloud, and saves them as **MP4** (video) or **MP3** (audio).
+`grab` downloads videos and audio from web pages and saves them as **MP4** (video) or **MP3** (audio).
 
 ### 1.1 Components
 
@@ -161,9 +161,8 @@ MP4 item failures:
 | Flag | Argument | Default | Rules |
 |---|---|---|---|
 | `-o`, `--download-to` | directory | per format (§5.1) | Used for both formats in this run. Created if missing. Relative paths are resolved against the current directory. |
-| `--platform-dirs` / `--no-platform-dirs` | — | on | §5.2 |
-| `-n`, `--name` | template | §5.3 | Replaces both default templates for this run. |
-| `--overwrite` / `--no-overwrite` | — | off | §5.5 |
+| `-n`, `--name` | template | §5.2 | Replaces both default templates for this run. |
+| `--overwrite` / `--no-overwrite` | — | off | §5.4 |
 
 ### 5.1 Default directories
 
@@ -175,11 +174,9 @@ MP4 item failures:
 
 An empty or relative XDG value is ignored (the `else` path is used).
 
-### 5.2 Platform subfolders
+Files are saved directly in the directory, at the path the template (§5.2) renders. grab creates no per-site subfolders.
 
-With platform subfolders on, files go into `<dir>/<Platform>/…`. `<Platform>` is the display name `YouTube`, `TikTok`, `Instagram`, `Vimeo`, `X` or `SoundCloud`; for any other site, the engine's site name with its first letter upper-cased, sanitised as in §5.4.
-
-### 5.3 Templates
+### 5.2 Templates
 
 Default templates:
 
@@ -195,7 +192,7 @@ Tokens:
 | `{title}` | item title |
 | `{uploader}` | channel or account display name; `unknown` if absent |
 | `{id}` | platform video ID |
-| `{platform}` | display name (§5.2) |
+| `{platform}` | site display name: `YouTube`, `TikTok`, `Instagram`, `Vimeo`, `X` or `SoundCloud`; for any other site, the engine's site name with its first letter upper-cased |
 | `{date}` | upload date `YYYY-MM-DD`; `unknown-date` if absent |
 | `{playlist}` | collection title; empty if not from a collection |
 | `{index}` | 1-based original position in the collection, zero-padded to the digit count of the collection size (`07` of 24); empty if not from a collection |
@@ -210,7 +207,7 @@ Syntax (checked in phase 1):
 - A component that is exactly `.` or `..` is a usage error. `..` inside a name (`ep..final`) is allowed.
 - If the template does not end in `.{ext}`, `.{ext}` is appended.
 
-### 5.4 Rendering a path
+### 5.3 Rendering a path
 
 Applied per item, in phase 6:
 
@@ -218,16 +215,16 @@ Applied per item, in phase 6:
 2. In every component, replace `/ \ : * ? " < > |` and control characters with `_`; remove leading and trailing spaces and dots.
 3. If a component's base name (before the first `.`) is a Windows reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, any case), prefix it with `_`. This applies on every OS so libraries copy safely to Windows.
 4. Remove directory components that are empty. If the file name is empty apart from its extension, the item fails with `invalid_name`.
-5. Limit every component to 200 UTF-8 bytes, counting the extension and any collision suffix (§5.5). Shorten the part before the extension at a Unicode scalar boundary and end it with `…`.
+5. Limit every component to 200 UTF-8 bytes, counting the extension and any collision suffix (§5.4). Shorten the part before the extension at a Unicode scalar boundary and end it with `…`.
 6. If the full path exceeds the OS path limit, the item fails with `path_too_long`.
 
-### 5.5 Existing files and collisions
+### 5.4 Existing files and collisions
 
 For each item, in queue order:
 
 1. **Library skip** (§7.3) is checked first. A skipped item gets no path.
 2. **Reservation.** The rendered path is reserved for this item. A path already reserved by an earlier item in this run, or by a concurrent CLI or desktop run (coordinated through a lock in the data directory), counts as occupied.
-3. **Without `--overwrite`:** if the path is occupied or a file or directory exists there, the item uses `<stem> (2).<ext>`, then `(3)`, and so on, taking the smallest free number. The 200-byte limit of §5.4 is recalculated with the suffix.
+3. **Without `--overwrite`:** if the path is occupied or a file or directory exists there, the item uses `<stem> (2).<ext>`, then `(3)`, and so on, taking the smallest free number. The 200-byte limit of §5.3 is recalculated with the suffix.
 4. **With `--overwrite`:** an existing **regular file** at the path is replaced atomically, only after the new file is fully processed. A path reserved by another item in this run still gets a suffix as in step 3. An existing directory is never replaced; the item fails with `write_denied`.
 5. grab never follows a symbolic link at the destination path or in any directory component it creates. A symlink there fails the item with `write_denied`.
 6. An item counts as `done` only after its file is installed at the final path **and** its library entry is recorded. If recording fails, the item fails with `library_error`; the installed file is kept and its path is reported.
@@ -312,13 +309,13 @@ A field whose value is unknown is omitted.
 
 ### 7.2 Collection folders
 
-Collection items use the collection template (§5.3), so by default they are saved in a folder named after the collection.
+Collection items use the collection template (§5.2), so by default they are saved in a folder named after the collection.
 
 ### 7.3 Library index
 
 - The library index lives in the data directory (§10.1) and is shared with the desktop app.
 - An entry records platform, video ID, format and the **output recipe**: quality or bitrate, trim bounds as requested (converted to seconds), subtitle list, and loudness normalisation on/off. Thumbnail and tag settings are not part of the recipe.
-- An entry is added when an item is `done` (§5.5 step 6). Removing an item in the desktop Library removes its entry.
+- An entry is added when an item is `done` (§5.4 step 6). Removing an item in the desktop Library removes its entry.
 - With skipping on, an item is skipped with reason `in_library` when an entry with the same platform, video ID, format and recipe exists, whether or not the file still exists on disk.
 - With `--no-skip-existing`, the index is not consulted; finished items still add or update entries.
 
@@ -352,7 +349,7 @@ Collection items use the collection template (§5.3), so by default they are sav
 
 - Runs phases 1–5, then plans phase 6 without performing it: library skip, stream selection, final paths and collision suffixes.
 - **Writes nothing:** no media, no directories, no config, no library entries, no engine caches. If terms are accepted interactively during a dry run, acceptance applies to this run only and is not saved.
-- Human output: one line per item with title, platform, duration, selected quality or bitrate, estimated size (or `unknown`), final path, or `skip: <reason>` / `fail: <code>`.
+- Human output: one line per item with title, duration, selected quality or bitrate, estimated size (or `unknown`), final path, or `skip: <reason>` / `fail: <code>`.
 - Planned paths reflect the file system at planning time and are not reserved.
 - Exit 1 if any item fails planning; otherwise 0, including when there is nothing to do.
 
@@ -526,9 +523,8 @@ Command-line flag > config file > built-in default. Repeated flags follow §2 ru
 | `bitrate` | integer (§4) | `320` | `-b` |
 | `video_dir` | path | §5.1 | `-o` |
 | `audio_dir` | path | §5.1 | `-o` |
-| `platform_dirs` | boolean | `true` | `--platform-dirs`, `--no-platform-dirs` |
-| `name` | template | §5.3, not from a collection | `-n` |
-| `collection_name` | template | §5.3, from a collection | `-n` |
+| `name` | template | §5.2, not from a collection | `-n` |
+| `collection_name` | template | §5.2, from a collection | `-n` |
 | `thumbnail` | boolean | `true` | `--thumbnail`, `--no-thumbnail` |
 | `tags` | boolean | `true` | `--tags`, `--no-tags` |
 | `normalize` | boolean | `false` | `--normalize`, `--no-normalize` |

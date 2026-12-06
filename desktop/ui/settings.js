@@ -131,7 +131,6 @@ function render() {
     kv('Audio bitrate', null, select('bitrate', 'Audio bitrate', [320, 256, 192, 128].map((b) => [b, `${b} kbps`]))),
     folderRow('video_dir', 'Video folder'),
     folderRow('audio_dir', 'Audio folder'),
-    switchRow('Sub-folder per platform', null, value('platform_dirs'), (on) => save('platform_dirs', on)),
     kv('Theme', null, prefSelect('theme', 'Theme', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']])),
   );
   const behaviour = h('div.box', {},

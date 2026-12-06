@@ -2,7 +2,7 @@
 // failures recoverable. Rows are kept per job and updated in place, so
 // thumbnails do not reload on every progress event.
 
-import { h, icon, invoke, chip, thumb, clock, size, sizePair, speed, toast, errorText } from './ui.js';
+import { h, icon, invoke, thumb, clock, size, sizePair, speed, toast, errorText } from './ui.js';
 
 // `listed` is what a tab shows; `states` is what its count includes. Active
 // also lists failures at the bottom so they stay in sight (mock 02).
@@ -150,7 +150,7 @@ function row(job, index) {
   entry.title.textContent = job.title || job.url;
   entry.title.title = job.title || job.url;
   const label = job.format === 'mp3' ? `MP3 ${job.quality.replace(/k$/, '')}` : `MP4 ${job.quality}`;
-  entry.by.replaceChildren(job.platform ? chip(job.platform) : null, h(`span.fmt${job.format === 'mp3' ? '.a' : ''}`, {}, label));
+  entry.by.replaceChildren(h(`span.fmt${job.format === 'mp3' ? '.a' : ''}`, {}, label));
   entry.prog.replaceChildren(...progress(job, index));
   entry.acts.replaceChildren(...actions(job));
   return entry.root;

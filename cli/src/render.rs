@@ -286,13 +286,13 @@ fn truncate(text: &str, columns: usize) -> std::borrow::Cow<'_, str> {
     }
 }
 
-/// `<title> · <platform> · <duration> · <quality> · <size> → <path>`
+/// `<title> · <duration> · <quality> · <size> → <path>`
 fn plan_line(event: &ResolvedEvent<'_>, path: &str) -> String {
     let duration = event.duration_s.map_or_else(|| "unknown".to_owned(), clock);
     let size = event.est_bytes.map_or_else(|| "unknown".to_owned(), size);
     format!(
-        "{} · {} · {duration} · {} · {size} → {path}",
-        event.title, event.platform, event.quality
+        "{} · {duration} · {} · {size} → {path}",
+        event.title, event.quality
     )
 }
 
@@ -488,7 +488,7 @@ mod tests {
         let output = render(dry, &[resolved(Some(Path::new("/m/a.mp4")))]);
         assert_eq!(
             output,
-            "Morning light · YouTube · 3:32 · 1080p · 5.0 MiB → /m/a.mp4\n"
+            "Morning light · 3:32 · 1080p · 5.0 MiB → /m/a.mp4\n"
         );
     }
 

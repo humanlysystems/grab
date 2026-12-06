@@ -76,8 +76,6 @@
   .btn.sm{font-size:13px;padding:7px 12px;border-radius:9px}
 
   .chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:30px;background:var(--sunk);color:var(--ink-2)}
-  .chip .dot{width:7px;height:7px;border-radius:50%}
-  .yt .dot{background:#E33}.tt .dot{background:#18C5C5}.ig .dot{background:#D6357C}.vm .dot{background:#1AB7EA}.x .dot{background:#111}.sc .dot{background:#F70}
 
   /* ---------- detected media ---------- */
   .detect{margin-top:26px;display:grid;grid-template-columns:1fr 360px;gap:26px;flex:1;min-height:0}
@@ -216,7 +214,6 @@
   .drop img{width:84px;mix-blend-mode:multiply}
   .drop h2{font-family:var(--display);font-weight:900;font-size:26px}
   .drop p{color:var(--muted);font-size:14px;max-width:380px;line-height:1.5}
-  .plats{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:6px}
   .mini{background:rgba(250,248,243,.92);backdrop-filter:blur(20px);border-radius:14px;box-shadow:0 0 0 1px rgba(14,19,27,.14),0 24px 50px -16px rgba(14,19,27,.45);padding:14px;position:relative;margin-top:20px}
   .mini::before{content:"";position:absolute;top:-7px;left:50%;width:14px;height:14px;background:inherit;transform:translateX(-50%) rotate(45deg);box-shadow:-1px -1px 0 rgba(14,19,27,.1)}
   .menubar{height:26px;background:rgba(232,228,219,.9);border-radius:8px;display:flex;align-items:center;justify-content:flex-end;gap:16px;padding:0 12px;font-size:12px;font-weight:600;color:var(--ink-2)}
@@ -294,7 +291,7 @@
 
 <header class="doc">
   <img src="../logo/grab-horizontal.png" alt="grab">
-  <p><b>Desktop UI mocks · v0.1</b><br>Paste a link from YouTube, TikTok, Instagram, Vimeo &amp; co. Get an MP4 or MP3. Ink-black from the logo, rounded heavy type to echo the wordmark, one orange signal color reserved for “grab” actions and in-flight work.</p>
+  <p><b>Desktop UI mocks · v0.1</b><br>Paste a link. Get an MP4 or MP3. Ink-black from the logo, rounded heavy type to echo the wordmark, one orange signal color reserved for “grab” actions and in-flight work.</p>
 </header>
 
 <!-- ============ 01 GRAB ============ -->
@@ -321,7 +318,7 @@
       <div class="sub">Video pages, shorts, reels, playlists. Clipboard links are picked up automatically.</div>
       <div class="url">
         <svg><use href="#i-link"/></svg>
-        <input value="https://www.youtube.com/watch?v=aQ7f-k2Lw0c">
+        <input value="https://videos.example/watch/aQ7f-k2Lw0c">
         <span class="kbd">⌘V</span>
         <button class="btn ink sm">Clear</button>
       </div>
@@ -330,8 +327,7 @@
         <div class="media">
           <div class="thumb"><span class="dur">12:43</span><div class="trim"><i></i></div></div>
           <div class="meta">
-            <span class="chip yt"><span class="dot"></span>YouTube</span>
-            <h3 style="margin-top:10px">Night Drive Through Kyoto — 4K Ambient City Walk with Rain Sounds</h3>
+            <h3>Night Drive Through Kyoto — 4K Ambient City Walk with Rain Sounds</h3>
             <div class="by">Slow Streets <span class="sep"></span> 2.1M views <span class="sep"></span> uploaded 3 days ago <span class="sep"></span> <span style="color:var(--accent);font-weight:700">Trim 2:17 → 8:24</span></div>
           </div>
         </div>
@@ -352,7 +348,7 @@
           </div>
           <div class="field">
             <label>Destination</label>
-            <div class="dest"><svg><use href="#i-folder"/></svg>~/Movies/grab/YouTube<span class="ch">Change</span></div>
+            <div class="dest"><svg><use href="#i-folder"/></svg>~/Movies/grab<span class="ch">Change</span></div>
           </div>
           <div class="toggles">
             <div class="tg">Embed thumbnail &amp; metadata<span class="sw on"></span></div>
@@ -397,31 +393,31 @@
       <div class="list">
         <div class="item">
           <div class="thumb"></div>
-          <div><h4>Night Drive Through Kyoto — 4K Ambient City Walk</h4><div class="by"><span class="chip yt"><span class="dot"></span>YouTube</span><span class="fmt">MP4 1080p</span></div></div>
+          <div><h4>Night Drive Through Kyoto — 4K Ambient City Walk</h4><div class="by"><span class="fmt">MP4 1080p</span></div></div>
           <div class="prog"><div class="t"><span>64% · 263 / 412 MB</span><span class="s">8.4 MB/s · 0:18</span></div><div class="track"><i style="width:64%"></i></div></div>
           <div class="acts"><span class="ib"><svg><use href="#i-pause"/></svg></span><span class="ib"><svg><use href="#i-x"/></svg></span></div>
         </div>
         <div class="item">
           <div class="thumb" style="--g:linear-gradient(160deg,#1B1B2F,#E43F6F 60%,#FFC857)"></div>
-          <div><h4>late night set @ basement — full 2h mix</h4><div class="by"><span class="chip sc"><span class="dot"></span>SoundCloud</span><span class="fmt a">MP3 320</span></div></div>
+          <div><h4>late night set @ basement — full 2h mix</h4><div class="by"><span class="fmt a">MP3 320</span></div></div>
           <div class="prog"><div class="t"><span>Converting to MP3…</span><span class="s">ffmpeg · 41%</span></div><div class="track conv"><i style="width:41%"></i></div></div>
           <div class="acts"><span class="ib"><svg><use href="#i-x"/></svg></span></div>
         </div>
         <div class="item">
           <div class="thumb" style="--g:linear-gradient(120deg,#0B3D3A,#18C5C5 55%,#E8F7A0)"></div>
-          <div><h4>how to fold a fitted sheet in 15 seconds 🤯</h4><div class="by"><span class="chip tt"><span class="dot"></span>TikTok</span><span class="fmt">MP4 best</span></div></div>
+          <div><h4>how to fold a fitted sheet in 15 seconds 🤯</h4><div class="by"><span class="fmt">MP4 best</span></div></div>
           <div class="prog"><div class="t"><span>22% · 3.1 / 14 MB</span><span class="s">5.8 MB/s · 0:02</span></div><div class="track"><i style="width:22%"></i></div></div>
           <div class="acts"><span class="ib"><svg><use href="#i-pause"/></svg></span><span class="ib"><svg><use href="#i-x"/></svg></span></div>
         </div>
         <div class="item" style="opacity:.75">
           <div class="thumb" style="--g:linear-gradient(140deg,#3A1C71,#D76D77 50%,#FFAF7B)"></div>
-          <div><h4>Reel — sunrise hike, Dolomites</h4><div class="by"><span class="chip ig"><span class="dot"></span>Instagram</span><span class="fmt">MP4 best</span></div></div>
+          <div><h4>Reel — sunrise hike, Dolomites</h4><div class="by"><span class="fmt">MP4 best</span></div></div>
           <div class="prog"><div class="t"><span class="state q">Waiting · slot 4 of 3</span><span class="s">—</span></div><div class="track"><i style="width:0"></i></div></div>
           <div class="acts"><span class="ib"><svg><use href="#i-x"/></svg></span></div>
         </div>
         <div class="item">
           <div class="thumb" style="--g:linear-gradient(140deg,#13293D,#1AB7EA 60%,#E8F1F2)"></div>
-          <div><h4>Short film: “The Lighthouse Keeper”</h4><div class="by"><span class="chip vm"><span class="dot"></span>Vimeo</span><span class="fmt">MP4 1080p</span></div></div>
+          <div><h4>Short film: “The Lighthouse Keeper”</h4><div class="by"><span class="fmt">MP4 1080p</span></div></div>
           <div class="prog"><div class="t"><span class="state err">● Private video — sign-in required</span></div><div class="track err"><i style="width:100%"></i></div></div>
           <div class="acts"><span class="ib p"><svg><use href="#i-retry"/></svg></span><span class="ib"><svg><use href="#i-x"/></svg></span></div>
         </div>
@@ -456,26 +452,25 @@
       <div class="toolbar">
         <div class="search"><svg><use href="#i-search"/></svg>Search titles, channels…</div>
         <div class="segsm"><span class="on">All</span><span>Video</span><span>Audio</span></div>
-        <div class="segsm"><span class="on">Any source</span><span>YouTube</span><span>TikTok</span><span>IG</span></div>
       </div>
       <div class="grid">
         <div class="tile hover"><div class="thumb"><span class="fmt">MP4</span><span class="dur">6:07</span></div>
           <div class="hoverbar"><span class="ib"><svg><use href="#i-play"/></svg></span><span class="ib"><svg><use href="#i-reveal"/></svg></span></div>
-          <div class="tm"><h5>Night Drive Through Kyoto</h5><div><span>YouTube · 1080p</span><span>198 MB</span></div></div></div>
+          <div class="tm"><h5>Night Drive Through Kyoto</h5><div><span>1080p</span><span>198 MB</span></div></div></div>
         <div class="tile audio"><div class="thumb" style="--g:linear-gradient(160deg,#1B1B2F,#E43F6F 60%,#FFC857)"><span class="fmt a">MP3</span><span class="dur">2:01:14</span><div class="wave"><i style="height:30%"></i><i style="height:60%"></i><i style="height:45%"></i><i style="height:90%"></i><i style="height:70%"></i><i style="height:40%"></i><i style="height:80%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:65%"></i><i style="height:50%"></i><i style="height:85%"></i><i style="height:30%"></i><i style="height:60%"></i></div></div>
-          <div class="tm"><h5>late night set @ basement</h5><div><span>SoundCloud · 320k</span><span>278 MB</span></div></div></div>
+          <div class="tm"><h5>late night set @ basement</h5><div><span>320k</span><span>278 MB</span></div></div></div>
         <div class="tile"><div class="thumb" style="--g:linear-gradient(120deg,#0B3D3A,#18C5C5 55%,#E8F7A0)"><span class="fmt">MP4</span><span class="dur">0:15</span></div>
-          <div class="tm"><h5>how to fold a fitted sheet</h5><div><span>TikTok · 1080×1920</span><span>14 MB</span></div></div></div>
+          <div class="tm"><h5>how to fold a fitted sheet</h5><div><span>1080×1920</span><span>14 MB</span></div></div></div>
         <div class="tile"><div class="thumb" style="--g:linear-gradient(140deg,#3A1C71,#D76D77 50%,#FFAF7B)"><span class="fmt">MP4</span><span class="dur">0:42</span></div>
-          <div class="tm"><h5>Reel — sunrise hike, Dolomites</h5><div><span>Instagram · best</span><span>22 MB</span></div></div></div>
+          <div class="tm"><h5>Reel — sunrise hike, Dolomites</h5><div><span>best</span><span>22 MB</span></div></div></div>
         <div class="tile audio"><div class="thumb" style="--g:linear-gradient(135deg,#3E2723,#A1887F 55%,#F5E6CA)"><span class="fmt a">MP3</span><span class="dur">3:00:02</span><div class="wave"><i style="height:50%"></i><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:65%"></i><i style="height:45%"></i><i style="height:75%"></i><i style="height:50%"></i><i style="height:40%"></i><i style="height:60%"></i><i style="height:45%"></i><i style="height:70%"></i><i style="height:50%"></i></div></div>
-          <div class="tm"><h5>Coffee shop jazz — 3 hrs</h5><div><span>YouTube · 256k</span><span>346 MB</span></div></div></div>
+          <div class="tm"><h5>Coffee shop jazz — 3 hrs</h5><div><span>256k</span><span>346 MB</span></div></div></div>
         <div class="tile"><div class="thumb" style="--g:linear-gradient(140deg,#13293D,#1AB7EA 60%,#E8F1F2)"><span class="fmt">MP4</span><span class="dur">14:51</span></div>
-          <div class="tm"><h5>Aerial Iceland — Vol. 2</h5><div><span>Vimeo · 4K</span><span>2.1 GB</span></div></div></div>
+          <div class="tm"><h5>Aerial Iceland — Vol. 2</h5><div><span>4K</span><span>2.1 GB</span></div></div></div>
         <div class="tile"><div class="thumb" style="--g:linear-gradient(140deg,#111,#444 55%,#BBB)"><span class="fmt">MP4</span><span class="dur">2:33</span></div>
           <div class="tm"><h5>launch demo thread clip</h5><div><span>X · 720p</span><span>31 MB</span></div></div></div>
         <div class="tile audio"><div class="thumb" style="--g:linear-gradient(135deg,#0F2027,#2C5364 60%,#8DE0C4)"><span class="fmt a">MP3</span><span class="dur">58:20</span><div class="wave"><i style="height:40%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:70%"></i><i style="height:45%"></i><i style="height:60%"></i><i style="height:30%"></i><i style="height:50%"></i><i style="height:65%"></i><i style="height:40%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:60%"></i><i style="height:45%"></i></div></div>
-          <div class="tm"><h5>Podcast ep. 212 — Tools we use</h5><div><span>YouTube · 192k</span><span>80 MB</span></div></div></div>
+          <div class="tm"><h5>Podcast ep. 212 — Tools we use</h5><div><span>192k</span><span>80 MB</span></div></div></div>
       </div>
     </main>
   </div>
@@ -499,7 +494,7 @@
     <main>
       <div class="url" style="margin-top:0">
         <svg><use href="#i-link"/></svg>
-        <input value="https://www.youtube.com/playlist?list=PLx9-lofi-study-beats">
+        <input value="https://videos.example/playlist/lofi-study-beats">
         <span class="kbd">⌘V</span>
       </div>
       <div class="detect" style="grid-template-columns:1fr 340px">
@@ -511,7 +506,7 @@
               <div class="thumb" style="left:0;top:10px;--g:linear-gradient(135deg,#2E3A59,#8C4B6E 55%,#F0A35E)"></div>
             </div>
             <div>
-              <span class="chip yt" style="background:#252D3A;color:#C4C9D1"><span class="dot"></span>YouTube playlist</span>
+              <span class="chip" style="background:#252D3A;color:#C4C9D1">Playlist</span>
               <h3 style="font-family:var(--display);font-weight:800;font-size:20px;margin-top:8px">lofi beats to study to — 2026 edition</h3>
               <div class="sub" style="margin-top:2px">24 tracks · 1:38:12 · <span style="color:var(--accent);font-weight:700">21 selected</span></div>
             </div>
@@ -581,9 +576,6 @@
           <img src="../logo/grab-symbol.png" alt="">
           <h2>Drop it like it’s hot.</h2>
           <p>Drag a link from your browser, or a .txt of links for a batch. Grab works with 1,000+ sites.</p>
-          <div class="plats">
-            <span class="chip yt"><span class="dot"></span>YouTube</span><span class="chip tt"><span class="dot"></span>TikTok</span><span class="chip ig"><span class="dot"></span>Instagram</span><span class="chip vm"><span class="dot"></span>Vimeo</span><span class="chip x"><span class="dot"></span>X</span><span class="chip sc"><span class="dot"></span>SoundCloud</span><span class="chip">+ more</span>
-          </div>
         </div>
       </main>
     </div>
@@ -596,7 +588,7 @@
           <span class="ib" style="width:28px;height:28px"><svg><use href="#i-gear"/></svg></span>
         </div>
         <div class="mrow">
-          <div class="url"><input value="tiktok.com/@cleanhacks/video/73…"></div>
+          <div class="url"><input value="videos.example/@cleanhacks/73…"></div>
         </div>
         <div class="mrow">
           <div class="seg" style="flex:1;padding:3px"><div class="on" style="padding:7px;font-size:13px">MP4</div><div style="padding:7px;font-size:13px">MP3</div></div>
@@ -636,7 +628,7 @@
           <div class="kv"><span class="k">Audio bitrate</span><span class="sel">320 kbps</span></div>
           <div class="kv"><span class="k">Video folder</span><span class="sel">~/Movies/grab</span></div>
           <div class="kv"><span class="k">Audio folder</span><span class="sel">~/Music/grab</span></div>
-          <div class="kv"><span class="k">Sub-folder per platform</span><span class="sw on"></span></div>
+          <div class="kv"><span class="k">Theme</span><span class="sel">System</span></div>
         </div>
         <div class="box">
           <h3><svg><use href="#i-clip"/></svg>Behaviour</h3>
@@ -689,7 +681,7 @@
             <h2 id="dz-title">Only download what you’re allowed to.</h2>
           </div>
         </div>
-        <p class="lead">grab saves videos and audio from sites like YouTube, TikTok, Instagram and Vimeo. Most of what’s posted there is owned by someone else.</p>
+        <p class="lead">grab saves videos and audio from sites on the web. Most of what’s posted there is owned by someone else.</p>
         <ul class="rules">
           <li><span class="ok-i"><svg><use href="#i-check"/></svg></span><div><b>Your own content</b>, or content you have the owner’s permission to save.</div></li>
           <li><span class="ok-i"><svg><use href="#i-check"/></svg></span><div><b>Openly licensed or public-domain</b> media, used as its licence allows.</div></li>

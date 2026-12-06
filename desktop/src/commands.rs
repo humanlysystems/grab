@@ -162,13 +162,12 @@ pub fn quit(app: AppHandle) {
 
 /// Keys the Settings screen may write: spec §10.3 without the terms record,
 /// which only the disclaimer writes.
-const SETTING_KEYS: [&str; 18] = [
+const SETTING_KEYS: [&str; 17] = [
     "format",
     "quality",
     "bitrate",
     "video_dir",
     "audio_dir",
-    "platform_dirs",
     "name",
     "collection_name",
     "thumbnail",
@@ -190,7 +189,6 @@ fn setting_defaults(locations: &Locations) -> Map<String, Value> {
         "bitrate": 320,
         "video_dir": display_path(&locations.default_video_dir, &locations.home),
         "audio_dir": display_path(&locations.default_audio_dir, &locations.home),
-        "platform_dirs": true,
         "name": DEFAULT_SINGLE_TEMPLATE,
         "collection_name": DEFAULT_COLLECTION_TEMPLATE,
         "thumbnail": true,

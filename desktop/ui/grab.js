@@ -1,7 +1,7 @@
 // Grab screen (mocks 01, 04, 05): paste or drop a link, preview it, pick
 // MP4 or MP3, grab.
 
-import { h, icon, invoke, chip, thumb, clock, size, toggle, choice, toast, errorText } from './ui.js';
+import { h, icon, invoke, thumb, clock, size, toggle, choice, toast, errorText } from './ui.js';
 
 const QUALITIES = [
   { value: '2160', content: ['2160p', h('em', {}, '4K')] },
@@ -263,12 +263,10 @@ function dropArea() {
   if (state.status === 'error') {
     return h('div.drop', { role: 'alert' }, symbol(), h('h2', {}, 'Can’t grab that.'), h('p', {}, state.error));
   }
-  const platforms = ['YouTube', 'TikTok', 'Instagram', 'Vimeo', 'X', 'SoundCloud'];
   return h('div.drop', {},
     symbol(),
     h('h2', {}, 'Drop it like it’s hot.'),
     h('p', {}, 'Drag a link from your browser, or a .txt of links for a batch. Grab works with 1,000+ sites.'),
-    h('div.plats', {}, platforms.map((name) => chip(name)), h('span.chip', {}, '+ more')),
   );
 }
 
@@ -284,7 +282,6 @@ function single() {
     mediaThumb(item),
     state.options.trimOn ? trimmer(item) : null,
     h('div.meta', {},
-      chip(item.platform),
       h('h3', {}, item.title),
       h('div.by', {}, byline(item)),
     ),
@@ -360,7 +357,6 @@ function collection() {
   const items = state.preview.items;
   const ready = items.filter((item) => item.ready);
   const total = ready.reduce((sum, item) => sum + (item.duration_s ?? 0), 0);
-  const platform = ready[0]?.platform ?? '';
   const stack = h('div.stack', {}, ready.slice(0, 3).reverse().map((item, index, shown) => {
     const box = thumb(item.url, item.thumbnail);
     const depth = shown.length - 1 - index;
@@ -375,7 +371,8 @@ function collection() {
   const list = h('div.pllist', { role: 'group', 'aria-label': 'Items' }, items.map((item, position) => playlistRow(item, position)));
   const column = h('div.collection', {},
     h('div.plhead', {}, stack, h('div', {},
-      chip(platform, `${platform} ${state.preview.collection ? 'playlist' : 'links'}`.trim()),
+      // grab names no sites in its UI, so the badge says only what kind of list this is.
+      h('span.chip', {}, state.preview.collection ? 'Playlist' : 'Links'),
       h('h3', {}, state.preview.collection ?? `${items.length} links`),
       h('div.sub', {}, `${items.length} ${noun[items.length === 1 ? 0 : 1]}${total ? ` · ${clock(total)}` : ''} · `, h('span.accent', {}, `${state.selected.size} selected`)),
     )),
@@ -436,7 +433,7 @@ function panel(items) {
   const destination = single || mp4
     ? h('div.field', {}, h('span.label', {}, 'Destination'), h('div.dest', {},
         icon('folder'),
-        h('span.path', {}, o.downloadTo ?? defaultFolder(mp4, items[0]?.platform)),
+        h('span.path', {}, o.downloadTo ?? defaultFolder(mp4)),
         h('button.ch', { onclick: pickFolder }, 'Change')))
     : h('div.field', {}, h('span.label', {}, 'File name'), h('div.dest', {}, h('span.path', {}, `${state.settings.collection_name ?? ''}`)));
   const toggles = mp4
@@ -469,10 +466,8 @@ function panel(items) {
   );
 }
 
-function defaultFolder(mp4, platform) {
-  const base = mp4 ? state.info.video_dir : state.info.audio_dir;
-  const perPlatform = state.settings.platform_dirs !== false && platform;
-  return perPlatform ? `${base}/${platform}` : base ?? '';
+function defaultFolder(mp4) {
+  return (mp4 ? state.info.video_dir : state.info.audio_dir) ?? '';
 }
 
 async function pickFolder() {

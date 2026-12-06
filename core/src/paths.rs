@@ -17,15 +17,6 @@ const PATH_LIMIT_BYTES: usize = if cfg!(target_os = "macos") {
     4096
 };
 
-/// Directory an item's rendered name is placed under.
-pub fn item_base_dir(output_dir: &Path, platform_dirs: bool, platform: &str) -> PathBuf {
-    if platform_dirs {
-        output_dir.join(platform)
-    } else {
-        output_dir.to_path_buf()
-    }
-}
-
 /// What is at a candidate path, as far as planning is concerned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Occupant {
@@ -226,16 +217,6 @@ mod tests {
             format: Format::Mp4,
         };
         Template::parse(template).unwrap().render(&values).unwrap()
-    }
-
-    #[test]
-    fn platform_folder_is_optional() {
-        let output = Path::new("/m/grab");
-        assert_eq!(
-            item_base_dir(output, true, "YouTube"),
-            Path::new("/m/grab/YouTube")
-        );
-        assert_eq!(item_base_dir(output, false, "YouTube"), output);
     }
 
     fn on(taken: &[PathBuf], kind: Occupant) -> impl FnMut(&Path) -> Occupant + '_ {
