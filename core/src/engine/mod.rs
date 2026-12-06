@@ -2,7 +2,11 @@
 //! media with (spec §1.2).
 
 pub mod caps;
+pub mod check;
 pub mod command;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod fake;
 pub mod locate;
 pub mod version;
 
@@ -18,6 +22,11 @@ pub enum EnginePart {
 impl EnginePart {
     /// Every part, in the order `--version` lists them.
     pub const ALL: [Self; 4] = [Self::YtDlp, Self::Ffmpeg, Self::Ffprobe, Self::Deno];
+
+    /// Position in [`Self::ALL`].
+    pub const fn index(self) -> usize {
+        self as usize
+    }
 
     /// Name used in messages and in the `--version` line.
     pub const fn name(self) -> &'static str {
@@ -49,6 +58,16 @@ mod tests {
     fn parts_are_listed_in_version_line_order() {
         let names: Vec<&str> = EnginePart::ALL.iter().map(|part| part.name()).collect();
         assert_eq!(names, ["yt-dlp", "ffmpeg", "ffprobe", "deno"]);
+    }
+
+    #[test]
+    fn index_is_the_position_in_all() {
+        assert!(
+            EnginePart::ALL
+                .iter()
+                .enumerate()
+                .all(|(position, part)| part.index() == position)
+        );
     }
 
     #[test]

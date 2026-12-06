@@ -10,6 +10,10 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# Fake engine scripts for the CLI's end-to-end tests.
+test-support = []
+
 [dependencies]
 dirs = "7"
 tempfile = "3"
