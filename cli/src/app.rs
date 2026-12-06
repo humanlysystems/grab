@@ -3,7 +3,7 @@
 
 use std::fmt::Display;
 use std::fs;
-use std::io::{BufRead, Read as _, Write};
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
 use grabbr::config::{ConfigSource, load_config};
@@ -50,7 +50,10 @@ struct SourceList {
     uses_stdin: bool,
 }
 
+// DEFERRED(plan 3): item resolution reads these fields to report each line
+// as a failed `invalid_source` item. `expect` turns into a warning once it does.
 #[derive(Debug)]
+#[expect(dead_code, reason = "fields are read by item resolution in plan 3")]
 struct InvalidLine {
     origin: String,
     line_number: usize,
