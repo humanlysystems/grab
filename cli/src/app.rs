@@ -6,29 +6,34 @@ use std::fs;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
+use grabbr::cancel::CancelFlag;
 use grabbr::config::{ConfigSource, load_config};
 use grabbr::engine::caps::Requirements;
-use grabbr::engine::check::{inspect, preflight, version_line};
+use grabbr::engine::check::{Engine, inspect, preflight, version_line};
 use grabbr::engine::doctor::{CheckStatus, DoctorReport};
 use grabbr::engine::github::GithubReleases;
 use grabbr::engine::install::{UpdateOutcome, UpdateRequest, update_yt_dlp};
 use grabbr::engine::locate::engine_dir;
 use grabbr::engine::update::{UpdateError, YT_DLP_PUBLIC_KEY, current_asset_name};
 use grabbr::exit::ExitStatus;
+use grabbr::extract::ytdlp::YtDlp;
 use grabbr::locations::{self, Locations};
+use grabbr::resolve::{ResolveOptions, SourceItem, resolve_sources};
+use grabbr::run::{RunOptions, check_trim_count, execute, exit_status};
 use grabbr::settings::Settings;
 use grabbr::source::{
-    LinkLine, PositionalSource, Url, classify_positional, decode_link_bytes, parse_link_text,
+    LinkLine, PositionalSource, classify_positional, decode_link_bytes, parse_link_text,
 };
 use grabbr::terms::{self, TERMS_PROMPT, TERMS_REMINDER, TERMS_TEXT, TERMS_VERSION};
 
 use crate::args::Cli;
+use crate::render::{LineRenderer, RenderOptions};
 
 /// Process streams and terminal facts, injected so tests can drive `run`.
 pub struct Io<'a> {
     pub stdin: &'a mut dyn BufRead,
-    pub stdout: &'a mut dyn Write,
-    pub stderr: &'a mut dyn Write,
+    pub stdout: &'a mut (dyn Write + Send),
+    pub stderr: &'a mut (dyn Write + Send),
     pub stdin_is_terminal: bool,
     pub stderr_is_terminal: bool,
 }
@@ -47,29 +52,17 @@ fn usage_error(message: impl Display) -> Failure {
     }
 }
 
-/// Every source of the run, read and checked before any network access.
+/// Every source of the run in command-line order, read and checked before
+/// any network access.
 #[derive(Debug, Default)]
 struct SourceList {
-    urls: Vec<Url>,
-    /// Link-file and stdin lines that are not URLs; each becomes an item
-    /// failing with `invalid_source` once items exist (plan 3).
-    invalid_lines: Vec<InvalidLine>,
+    items: Vec<SourceItem>,
     uses_stdin: bool,
-}
-
-// DEFERRED(plan 3): item resolution reads these fields to report each line
-// as a failed `invalid_source` item. `expect` turns into a warning once it does.
-#[derive(Debug)]
-#[expect(dead_code, reason = "fields are read by item resolution in plan 3")]
-struct InvalidLine {
-    origin: String,
-    line_number: usize,
-    text: String,
 }
 
 impl SourceList {
     fn is_empty(&self) -> bool {
-        self.urls.is_empty() && self.invalid_lines.is_empty()
+        self.items.is_empty()
     }
 }
 
@@ -154,13 +147,65 @@ fn run_phases(cli: Cli, io: &mut Io<'_>) -> Result<ExitStatus, Failure> {
             message: format!("{error}. Run grab --doctor."),
         })?;
 
-    // DEFERRED(plan 3): phases 4–6 resolve and download with `engine`,
-    // `settings` and `sources`.
-    let _ = (&engine, &settings, &sources.urls, &sources.invalid_lines);
-    Err(Failure {
-        status: ExitStatus::Engine,
-        message: "downloading is not part of this build yet".to_owned(),
-    })
+    let options = DownloadOptions {
+        cli: &cli,
+        settings: &settings,
+        data_dir: &locations.data_dir,
+    };
+    download(&options, engine, sources.items, io)
+}
+
+struct DownloadOptions<'a> {
+    cli: &'a Cli,
+    settings: &'a Settings,
+    data_dir: &'a Path,
+}
+
+/// Phases 4–6: resolve, check the item count for `--trim`, then download.
+fn download(
+    options: &DownloadOptions<'_>,
+    engine: Engine,
+    sources: Vec<SourceItem>,
+    io: &mut Io<'_>,
+) -> Result<ExitStatus, Failure> {
+    let cli = options.cli;
+    let settings = options.settings;
+    let cancel = CancelFlag::new();
+    let extractor = YtDlp::new(engine.clone(), settings.retries, env_var);
+    let renderer = LineRenderer::new(
+        &mut *io.stderr,
+        RenderOptions {
+            quiet: cli.quiet,
+            verbose: cli.verbose,
+            dry_run: cli.dry_run,
+        },
+    );
+
+    // Phase 4: resolution. Warnings go to stderr as they are found.
+    let resolve_options = ResolveOptions {
+        items: cli.items.as_ref(),
+        jobs: settings.jobs,
+        cancel: &cancel,
+    };
+    let queue = resolve_sources(&extractor, &sources, &resolve_options, &mut |warning| {
+        renderer.warning(&warning);
+    });
+
+    // Phase 5: item-dependent checks.
+    check_trim_count(&queue, cli.trim.as_ref()).map_err(usage_error)?;
+
+    // Phase 6.
+    let run_options = RunOptions {
+        settings,
+        trim: cli.trim.as_ref(),
+        dry_run: cli.dry_run,
+        data_dir: options.data_dir,
+        engine: &engine,
+        read_env: env_var,
+        cancel: &cancel,
+    };
+    let summary = execute(&extractor, queue, &run_options, &renderer);
+    Ok(exit_status(&summary, &cancel))
 }
 
 /// Spec §11.1. Every check runs and is reported, so a bad config never hides
@@ -271,7 +316,9 @@ fn read_sources(arguments: &[String], io: &mut Io<'_>) -> Result<SourceList, Fai
     let mut sources = SourceList::default();
     for argument in arguments {
         match classify_positional(argument).map_err(usage_error)? {
-            PositionalSource::Urls(urls) => sources.urls.extend(urls),
+            PositionalSource::Urls(urls) => {
+                sources.items.extend(urls.into_iter().map(SourceItem::Url))
+            }
             PositionalSource::LinkFile(path) => {
                 let bytes = fs::read(&path).map_err(|error| {
                     usage_error(format_args!("cannot read {}: {error}", path.display()))
@@ -301,14 +348,15 @@ fn read_sources(arguments: &[String], io: &mut Io<'_>) -> Result<SourceList, Fai
 fn add_link_text(sources: &mut SourceList, bytes: Vec<u8>, origin: String) -> Result<(), Failure> {
     let text = decode_link_bytes(bytes, &origin).map_err(usage_error)?;
     for line in parse_link_text(&text) {
-        match line {
-            LinkLine::Url(url) => sources.urls.push(url),
-            LinkLine::Invalid { line_number, text } => sources.invalid_lines.push(InvalidLine {
+        sources.items.push(match line {
+            LinkLine::Url(url) => SourceItem::Url(url),
+            // copy: the line outlives the file text it was read from
+            LinkLine::Invalid { line_number, text } => SourceItem::Invalid {
                 origin: origin.clone(),
                 line_number,
                 text: text.to_owned(),
-            }),
-        }
+            },
+        });
     }
     Ok(())
 }

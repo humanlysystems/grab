@@ -3,6 +3,7 @@
 
 mod app;
 mod args;
+mod render;
 
 use std::io::{self, IsTerminal};
 use std::process::ExitCode;
@@ -16,12 +17,13 @@ fn main() -> ExitCode {
     let stdin_is_terminal = stdin.is_terminal();
     let stderr_is_terminal = stderr.is_terminal();
     let mut stdin_lock = stdin.lock();
-    let mut stdout_lock = io::stdout().lock();
-    let mut stderr_lock = stderr.lock();
+    // Unlocked handles: worker threads write events through them.
+    let mut stdout = io::stdout();
+    let mut stderr = stderr;
     let mut process_io = app::Io {
         stdin: &mut stdin_lock,
-        stdout: &mut stdout_lock,
-        stderr: &mut stderr_lock,
+        stdout: &mut stdout,
+        stderr: &mut stderr,
         stdin_is_terminal,
         stderr_is_terminal,
     };

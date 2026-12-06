@@ -320,6 +320,135 @@ mod with_fake_engine {
             .stderr("grab: ffmpeg lacks the AAC encoder. Run grab --doctor.\n");
     }
 
+    const CLIP_ONE: &str = r#"{"_type": "video", "id": "clip1", "title": "Clip one",
+        "uploader": "Ana", "duration": 30, "extractor_key": "Vimeo",
+        "webpage_url": "https://v.example/clip1",
+        "formats": [
+            {"format_id": "v1", "vcodec": "avc1.64001f", "acodec": "none", "width": 1280, "height": 720},
+            {"format_id": "a1", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 128}
+        ]}"#;
+    const CLIP_TWO: &str = r#"{"_type": "video", "id": "clip2", "title": "Clip two",
+        "uploader": "Ana", "duration": 40, "extractor_key": "Vimeo",
+        "webpage_url": "https://v.example/clip2",
+        "formats": [{"format_id": "c1", "vcodec": "avc1", "acodec": "mp4a.40.2", "width": 640, "height": 360}]}"#;
+    const ALBUM: &str = r#"{"_type": "playlist", "title": "Sets", "extractor_key": "VimeoAlbum",
+        "entries": [
+            {"_type": "url", "ie_key": "Vimeo", "id": "clip1", "url": "https://v.example/clip1"},
+            {"_type": "url", "ie_key": "Vimeo", "id": "clip2", "url": "https://v.example/clip2"}
+        ]}"#;
+
+    /// An accepted config, a fake engine serving three pages, and an
+    /// output folder inside the test home.
+    fn ready_home() -> (TempDir, std::path::PathBuf, std::path::PathBuf) {
+        let (home, config) = home_with_config("terms_accepted_version = 1\n");
+        let fake = FakeEngine {
+            sites: &[("clip1", CLIP_ONE), ("clip2", CLIP_TWO), ("album", ALBUM)],
+            ..FakeEngine::good()
+        };
+        fake.install_with_sites(&engine_dir(home.path())).unwrap();
+        let output = home.path().join("out");
+        (home, config, output)
+    }
+
+    fn grab_with(home: &Path, config: &Path, output: &Path) -> Command {
+        let mut command = grab(home);
+        command.arg("--config").arg(config).arg("-o").arg(output);
+        command
+    }
+
+    #[test]
+    fn downloads_one_video_into_its_platform_folder() {
+        let (home, config, output) = ready_home();
+        let saved = output.join("Vimeo/Ana – Clip one [clip1].mp4");
+        grab_with(home.path(), &config, &output)
+            .arg("https://v.example/clip1")
+            .assert()
+            .code(0)
+            .stderr(predicate::str::contains(format!(
+                "✓ saved {}",
+                saved.display()
+            )))
+            .stderr(predicate::str::contains(
+                "warning: Clip one: no cover image",
+            ))
+            .stderr(predicate::str::contains("done 1 · skipped 0 · failed 0"));
+        assert_eq!(fs::read(&saved).unwrap(), b"media");
+    }
+
+    #[test]
+    fn downloads_mp3_with_loudness_normalisation() {
+        let (home, config, output) = ready_home();
+        grab_with(home.path(), &config, &output)
+            .args(["-x", "--normalize", "--no-platform-dirs", "-n", "{title}"])
+            .arg("https://v.example/clip1")
+            .assert()
+            .code(0);
+        assert!(output.join("Clip one.mp3").is_file());
+    }
+
+    #[test]
+    fn collection_items_duplicates_and_collisions() {
+        let (home, config, output) = ready_home();
+        fs::create_dir_all(output.join("Vimeo/Sets")).unwrap();
+        fs::write(output.join("Vimeo/Sets/1 – Clip one.mp4"), b"old").unwrap();
+        grab_with(home.path(), &config, &output)
+            .args(["https://v.example/album", "https://v.example/clip2"])
+            .assert()
+            .code(0)
+            .stderr(predicate::str::contains("Vimeo/Sets/1 – Clip one (2).mp4"))
+            .stderr(predicate::str::contains("Vimeo/Sets/2 – Clip two.mp4"))
+            .stderr(predicate::str::contains("↷ skipped (duplicate) Clip two"));
+        assert_eq!(
+            fs::read(output.join("Vimeo/Sets/1 – Clip one.mp4")).unwrap(),
+            b"old"
+        );
+    }
+
+    #[test]
+    fn trim_with_two_items_is_a_usage_error() {
+        let (home, config, output) = ready_home();
+        grab_with(home.path(), &config, &output)
+            .args(["--trim", "1-5", "https://v.example/album"])
+            .assert()
+            .code(2)
+            .stderr("grab: --trim needs exactly one item; got 2\n");
+        assert!(!output.exists());
+    }
+
+    #[test]
+    fn failed_items_exit_1_and_the_rest_still_download() {
+        let (home, config, output) = ready_home();
+        let links = home.path().join("links.txt");
+        fs::write(
+            &links,
+            "not a link\nhttps://v.example/clip1\nhttps://v.example/secret\n",
+        )
+        .unwrap();
+        grab_with(home.path(), &config, &output)
+            .arg(&links)
+            .assert()
+            .code(1)
+            .stderr(predicate::str::contains("line 1 is not a URL: not a link"))
+            .stderr(predicate::str::contains(
+                "✗ failed: https://v.example/secret: Private video",
+            ))
+            .stderr(predicate::str::contains("done 1 · skipped 0 · failed 2"));
+    }
+
+    #[test]
+    fn dry_run_plans_without_writing() {
+        let (home, config, output) = ready_home();
+        grab_with(home.path(), &config, &output)
+            .args(["--dry-run", "https://v.example/clip1"])
+            .assert()
+            .code(0)
+            .stderr(predicate::str::contains(
+                "Clip one · Vimeo · 0:30 · 720p · unknown → ",
+            ))
+            .stderr(predicate::str::contains("planned 1"));
+        assert!(!output.exists());
+    }
+
     #[test]
     fn capability_of_another_format_is_not_needed() {
         let (home, config) = home_with_config("terms_accepted_version = 1\n");
@@ -333,8 +462,8 @@ mod with_fake_engine {
             .arg(&config)
             .arg(URL)
             .assert()
-            .code(3)
-            .stderr("grab: downloading is not part of this build yet\n");
+            .code(1)
+            .stderr(predicate::str::contains("✗ failed: "));
     }
 }
 
