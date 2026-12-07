@@ -165,11 +165,16 @@ jobs:
         working-directory: desktop
         run: cargo tauri build --target ${{ matrix.target }} --config tauri.release.conf.json ${{ matrix.bundles }}
 
+      # The Microsoft Store package, made from the same build and engine.
+      - name: Pack MSIX
+        if: runner.os == 'Windows'
+        run: bash desktop/msix/pack.sh ${{ matrix.target }} "$ENGINE" target/${{ matrix.target }}/release/bundle/msix
+
       - name: Upload to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=${GITHUB_REF_NAME}
           bundle=target/${{ matrix.target }}/release/bundle
-          find "$bundle" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.msi' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+          find "$bundle" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.msi' -o -name '*.msix' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
             -exec gh release upload "$tag" {} --clobber \;
