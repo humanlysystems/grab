@@ -6,14 +6,14 @@ grab is for media you are allowed to keep: your own uploads, recordings you have
 
 ## Desktop app
 
-Download the installer for your system from the [Releases](https://github.com/humanlysystems/grab/releases) page:
+On Windows 10 and 11 (x64 and ARM64), install grab from the [Microsoft Store](https://apps.microsoft.com/detail/9NXZGW5L94FJ).
+
+For macOS and Linux, download the installer for your system from the [Releases](https://github.com/humanlysystems/grab/releases) page:
 
 | System | File |
 |---|---|
 | macOS, Apple silicon | `grab_<version>_aarch64.dmg` |
 | macOS, Intel | `grab_<version>_x64.dmg` |
-| Windows 10 and 11, x64 | `grab_<version>_x64-setup.exe` or `.msi` |
-| Windows 11, ARM64 | `grab_<version>_arm64-setup.exe` |
 | Linux, x86-64 | `grab_<version>_amd64.AppImage`, `.deb` or `.rpm` |
 | Linux, ARM64 | `grab_<version>_aarch64.AppImage`, `.deb` or `.rpm` |
 

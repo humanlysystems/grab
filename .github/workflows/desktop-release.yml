@@ -1,5 +1,7 @@
 # Builds the desktop app for each platform with the engine (yt-dlp, ffmpeg,
-# ffprobe, deno) inside it, and attaches the installers to a draft release.
+# ffprobe, deno) inside it. The macOS and Linux installers go to a draft
+# release; the Windows MSIX packages are kept as run artifacts for the
+# Microsoft Store.
 # Runs on tags like `desktop-v0.1.0`; the release stays a draft until it is
 # published by hand.
 
@@ -42,19 +44,20 @@ jobs:
             target: x86_64-apple-darwin
             ytdlp: yt-dlp_macos
             ffmpeg: macos/amd64
+          # Windows ships only through the Microsoft Store, so these jobs skip
+          # the .msi and NSIS installers and build the bare exe for the MSIX.
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             ytdlp: yt-dlp.exe
             ffmpeg: win64
             exe: .exe
-          # The WiX toolset Tauri uses cannot make ARM64 .msi files, so this
-          # job builds the NSIS installer only.
+            bundles: --no-bundle
           - os: windows-11-arm
             target: aarch64-pc-windows-msvc
             ytdlp: yt-dlp_arm64.exe
             ffmpeg: winarm64
             exe: .exe
-            bundles: --bundles nsis
+            bundles: --no-bundle
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             ytdlp: yt-dlp_linux
@@ -170,11 +173,23 @@ jobs:
         if: runner.os == 'Windows'
         run: bash desktop/msix/pack.sh ${{ matrix.target }} "$ENGINE" target/${{ matrix.target }}/release/bundle/msix
 
+      # The MSIX is unsigned until the Store signs it and cannot be installed
+      # from a download, so it goes to the run's artifacts for the Partner
+      # Center upload instead of the public release.
+      - name: Keep MSIX as a run artifact
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: msix-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/bundle/msix/*.msix
+          if-no-files-found: error
+
       - name: Upload to the draft release
+        if: runner.os != 'Windows'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=${GITHUB_REF_NAME}
           bundle=target/${{ matrix.target }}/release/bundle
-          find "$bundle" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.msi' -o -name '*.msix' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+          find "$bundle" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
             -exec gh release upload "$tag" {} --clobber \;
