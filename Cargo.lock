@@ -2160,7 +2160,7 @@ dependencies = [
 
 [[package]]
 name = "grab-desktop"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "fs4",
  "grabbr",

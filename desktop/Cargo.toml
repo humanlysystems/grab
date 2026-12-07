@@ -1,6 +1,6 @@
 [package]
 name = "grab-desktop"
-version = "0.0.1"
+version = "0.0.2"
 description = "Desktop app for grab: save videos and audio as MP4 or MP3"
 edition.workspace = true
 rust-version.workspace = true
