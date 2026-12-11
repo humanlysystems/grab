@@ -1,6 +1,6 @@
 [package]
 name = "grabbr"
-version = "0.0.2"
+version = "0.0.3"
 description = "Core library of grab: download videos and audio as MP4 or MP3"
 readme = "README.md"
 keywords = ["download", "video", "audio", "mp3", "mp4"]
