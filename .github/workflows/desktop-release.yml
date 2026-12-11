@@ -106,7 +106,7 @@ jobs:
           curl -fsSL -o "work/$archive.sha256sum" "$base/$archive.sha256sum"
           expected=$(grep -oiE '[0-9a-f]{64}' "work/$archive.sha256sum" | head -1)
           echo "$expected  work/$archive" | sha256sum -c -
-          unzip -o -q "work/$archive" -d work/deno
+          bash .github/scripts/extract-zip.sh "work/$archive" work/deno
           cp "work/deno/deno$EXE" "$ENGINE/deno$EXE"
 
       # ffmpeg and ffprobe: static builds. Windows and Linux use the BtbN
@@ -131,7 +131,7 @@ jobs:
           curl -fsSL --retry 3 -o work/checksums.sha256 "$base/checksums.sha256"
           (cd work && grep " $asset\$" checksums.sha256 | sha256sum -c -)
           mkdir -p work/ffmpeg
-          if [ "$ext" = zip ]; then unzip -o -q "work/$asset" -d work/ffmpeg; else tar -xJf "work/$asset" -C work/ffmpeg; fi
+          if [ "$ext" = zip ]; then bash .github/scripts/extract-zip.sh "work/$asset" work/ffmpeg; else tar -xJf "work/$asset" -C work/ffmpeg; fi
           bin=$(dirname "$(find work/ffmpeg -path "*/bin/ffmpeg$EXE" | head -1)")
           cp "$bin/ffmpeg$EXE" "$bin/ffprobe$EXE" "$ENGINE/"
 
@@ -148,7 +148,7 @@ jobs:
             curl -fsSL --retry 3 -o "work/$part.zip.sha256" "$url.sha256"
             expected=$(grep -oiE '[0-9a-f]{64}' "work/$part.zip.sha256" | head -1)
             echo "$expected  work/$part.zip" | shasum -a 256 -c -
-            unzip -o -q "work/$part.zip" -d "$ENGINE"
+            bash .github/scripts/extract-zip.sh "work/$part.zip" "$ENGINE"
           done
 
       - name: Mark engine executable
