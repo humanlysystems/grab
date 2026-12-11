@@ -31,6 +31,8 @@ impl Listing {
 pub enum Capability {
     Mp3Encoder,
     AacEncoder,
+    /// Converts VP9 and AV1 video so every MP4 plays (spec §4.1 rule 5).
+    H264Encoder,
     LoudnormFilter,
     MovTextEncoder,
     Mp4Muxer,
@@ -38,9 +40,10 @@ pub enum Capability {
 
 impl Capability {
     /// In the order `--doctor` reports them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Mp3Encoder,
         Self::AacEncoder,
+        Self::H264Encoder,
         Self::LoudnormFilter,
         Self::MovTextEncoder,
         Self::Mp4Muxer,
@@ -51,6 +54,7 @@ impl Capability {
         match self {
             Self::Mp3Encoder => "libmp3lame",
             Self::AacEncoder => "aac",
+            Self::H264Encoder => "libx264",
             Self::LoudnormFilter => "loudnorm",
             Self::MovTextEncoder => "mov_text",
             Self::Mp4Muxer => "mp4",
@@ -59,7 +63,9 @@ impl Capability {
 
     pub const fn listing(self) -> Listing {
         match self {
-            Self::Mp3Encoder | Self::AacEncoder | Self::MovTextEncoder => Listing::Encoders,
+            Self::Mp3Encoder | Self::AacEncoder | Self::H264Encoder | Self::MovTextEncoder => {
+                Listing::Encoders
+            }
             Self::LoudnormFilter => Listing::Filters,
             Self::Mp4Muxer => Listing::Muxers,
         }
@@ -71,6 +77,7 @@ impl fmt::Display for Capability {
         formatter.write_str(match self {
             Self::Mp3Encoder => "MP3 encoder (libmp3lame)",
             Self::AacEncoder => "AAC encoder",
+            Self::H264Encoder => "H.264 encoder (libx264)",
             Self::LoudnormFilter => "loudnorm filter",
             Self::MovTextEncoder => "mov_text subtitle encoder",
             Self::Mp4Muxer => "MP4 muxer",
@@ -101,11 +108,16 @@ impl Requirements {
     /// apply to the format (subs for mp3, normalize for mp4) add nothing.
     pub fn for_settings(settings: &Settings) -> Self {
         let capabilities = match settings.format {
-            Format::Mp4 if settings.subs.is_empty() => {
-                vec![Capability::AacEncoder, Capability::Mp4Muxer]
-            }
+            // The video codec is only known after the transfer, so every MP4
+            // run needs the H.264 encoder.
+            Format::Mp4 if settings.subs.is_empty() => vec![
+                Capability::AacEncoder,
+                Capability::H264Encoder,
+                Capability::Mp4Muxer,
+            ],
             Format::Mp4 => vec![
                 Capability::AacEncoder,
+                Capability::H264Encoder,
                 Capability::Mp4Muxer,
                 Capability::MovTextEncoder,
             ],
@@ -170,7 +182,17 @@ Formats:
             .iter()
             .map(|capability| capability.ffmpeg_name())
             .collect();
-        assert_eq!(found, ["libmp3lame", "aac", "loudnorm", "mov_text", "mp4"]);
+        assert_eq!(
+            found,
+            [
+                "libmp3lame",
+                "aac",
+                "libx264",
+                "loudnorm",
+                "mov_text",
+                "mp4"
+            ]
+        );
         assert_eq!(Capability::LoudnormFilter.to_string(), "loudnorm filter");
     }
 
@@ -197,11 +219,11 @@ Formats:
         let needs = |settings: &Settings| Requirements::for_settings(settings).capabilities;
         assert_eq!(
             needs(&settings(Format::Mp4, SubtitleLanguages::none(), false)),
-            [AacEncoder, Mp4Muxer]
+            [AacEncoder, H264Encoder, Mp4Muxer]
         );
         assert_eq!(
             needs(&settings(Format::Mp4, SubtitleLanguages::english(), true)),
-            [AacEncoder, Mp4Muxer, MovTextEncoder]
+            [AacEncoder, H264Encoder, Mp4Muxer, MovTextEncoder]
         );
         assert_eq!(
             needs(&settings(Format::Mp3, SubtitleLanguages::english(), false)),

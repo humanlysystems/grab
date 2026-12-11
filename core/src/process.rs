@@ -17,6 +17,18 @@ use crate::media::{FailureCode, ItemFailure};
 const LOUDNESS_TARGET: &str = "I=-14:TP=-1:LRA=11";
 const AAC_BITRATE: &str = "192k";
 const MP3_SAMPLE_RATE: &str = "48000";
+/// Spec §4.1 rule 5. CRF 20 is close to the source at these sizes;
+/// `veryfast` keeps a long video's conversion in minutes, not hours.
+const H264_ENCODE: [&str; 8] = [
+    "-c:v:0",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "20",
+    "-pix_fmt:v:0",
+    "yuv420p",
+];
 
 /// Metadata written into the file (spec §6.4); unknown fields are left out.
 #[derive(Debug, Clone, Copy, Default)]
@@ -37,6 +49,30 @@ pub struct Bounds {
     pub end_s: Option<f64>,
 }
 
+/// What the MP4 merge does with the video (spec §4.1 rule 5). Every MP4
+/// must open in QuickTime, Finder and iOS previews and the Windows players,
+/// which only reliably decode H.264 and `hvc1`-tagged HEVC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoHandling {
+    Copy,
+    /// HEVC copied with the `hvc1` tag; Apple players refuse `hev1`.
+    CopyAsHvc1,
+    /// VP9, AV1 or an unnamed codec, re-encoded once to 8-bit H.264.
+    ConvertToH264,
+}
+
+impl VideoHandling {
+    /// From the codec name ffprobe reports for the downloaded file. The file
+    /// is trusted over the site's listing, which can leave the codec out.
+    pub fn for_codec(codec_name: &str) -> Self {
+        match codec_name.trim() {
+            "h264" => Self::Copy,
+            "hevc" => Self::CopyAsHvc1,
+            _ => Self::ConvertToH264,
+        }
+    }
+}
+
 /// Inputs and options of the MP4 merge.
 #[derive(Debug, Clone)]
 pub struct Mp4Job<'a> {
@@ -45,6 +81,7 @@ pub struct Mp4Job<'a> {
     /// `audio_in_video` is set, else the result is silent.
     pub audio: Option<&'a Path>,
     pub audio_in_video: bool,
+    pub video_handling: VideoHandling,
     pub audio_to_aac: bool,
     /// Already moved to points where the video can start decoding.
     pub trim: Option<Bounds>,
@@ -120,7 +157,8 @@ fn push_tags(arguments: &mut Vec<OsString>, tags: &Tags<'_>) {
     add("comment", tags.comment);
 }
 
-/// Video copied, audio copied or converted to AAC, subtitles as `mov_text`.
+/// Video copied or converted to H.264, audio copied or converted to AAC,
+/// subtitles as `mov_text`.
 pub fn mp4_arguments(job: &Mp4Job<'_>) -> Vec<OsString> {
     let mut arguments = base_arguments();
     push_input(&mut arguments, job.video, job.trim);
@@ -158,7 +196,17 @@ pub fn mp4_arguments(job: &Mp4Job<'_>) -> Vec<OsString> {
         push(&mut arguments, &["-map", &format!("{input}:v:0")]);
         push(&mut arguments, &["-disposition:v:1", "attached_pic"]);
     }
-    push(&mut arguments, &["-c:v", "copy"]);
+    match job.video_handling {
+        VideoHandling::Copy => push(&mut arguments, &["-c:v", "copy"]),
+        VideoHandling::CopyAsHvc1 => push(&mut arguments, &["-c:v", "copy", "-tag:v:0", "hvc1"]),
+        VideoHandling::ConvertToH264 => {
+            push(&mut arguments, &H264_ENCODE);
+            // The cover image is the second video stream; it stays a JPEG.
+            if cover_input.is_some() {
+                push(&mut arguments, &["-c:v:1", "copy"]);
+            }
+        }
+    }
     if audio_map.is_some() {
         if job.audio_to_aac {
             push(&mut arguments, &["-c:a", "aac", "-b:a", AAC_BITRATE]);
@@ -305,6 +353,24 @@ pub fn cover_arguments(source: &Path, output: &Path) -> Vec<OsString> {
 }
 
 /// ffprobe listing of the video stream's packets with their key flags.
+/// ffprobe arguments that print the first video stream's codec name.
+pub fn video_codec_probe_arguments(video: &Path) -> Vec<OsString> {
+    let mut arguments: Vec<OsString> = [
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=codec_name",
+        "-of",
+        "csv=p=0",
+    ]
+    .map(OsString::from)
+    .to_vec();
+    arguments.push(video.as_os_str().to_owned());
+    arguments
+}
+
 pub fn keyframe_probe_arguments(video: &Path) -> Vec<OsString> {
     let mut arguments: Vec<OsString> = [
         "-v",
@@ -497,6 +563,7 @@ mod tests {
             video: Path::new("/w/137.mp4"),
             audio: Some(Path::new("/w/251.webm")),
             audio_in_video: false,
+            video_handling: VideoHandling::Copy,
             audio_to_aac: true,
             trim: Some(Bounds {
                 start_s: 10.0,
@@ -524,11 +591,66 @@ mod tests {
     }
 
     #[test]
+    fn video_handling_follows_the_downloaded_codec() {
+        assert_eq!(VideoHandling::for_codec("h264\n"), VideoHandling::Copy);
+        assert_eq!(VideoHandling::for_codec("hevc"), VideoHandling::CopyAsHvc1);
+        for codec in ["vp9", "av1", "", "mpeg4"] {
+            assert_eq!(
+                VideoHandling::for_codec(codec),
+                VideoHandling::ConvertToH264
+            );
+        }
+    }
+
+    #[test]
+    fn mp4_converts_vp9_to_h264_and_keeps_the_cover_as_is() {
+        let job = Mp4Job {
+            video: Path::new("/w/v.mp4"),
+            audio: Some(Path::new("/w/a.m4a")),
+            audio_in_video: false,
+            video_handling: VideoHandling::ConvertToH264,
+            audio_to_aac: false,
+            trim: None,
+            subtitles: &[],
+            cover: Some(Path::new("/w/cover.jpg")),
+            tags: None,
+            output: Path::new("/w/o.mp4"),
+        };
+        let arguments = text(&mp4_arguments(&job));
+        assert!(
+            arguments.contains(
+                "-map 0:v:0 -map 1:a:0 -map 2:v:0 -disposition:v:1 attached_pic \
+                 -c:v:0 libx264 -preset veryfast -crf 20 -pix_fmt:v:0 yuv420p -c:v:1 copy -c:a copy"
+            ),
+            "{arguments}"
+        );
+        let hevc = Mp4Job {
+            video_handling: VideoHandling::CopyAsHvc1,
+            cover: None,
+            ..job
+        };
+        let arguments = text(&mp4_arguments(&hevc));
+        assert!(
+            arguments.contains("-c:v copy -tag:v:0 hvc1 -c:a copy"),
+            "{arguments}"
+        );
+    }
+
+    #[test]
+    fn video_codec_probe_reads_the_first_video_stream() {
+        assert_eq!(
+            text(&video_codec_probe_arguments(Path::new("/w/v.mp4"))),
+            "-v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 /w/v.mp4"
+        );
+    }
+
+    #[test]
     fn mp4_with_audio_inside_the_video_or_silent() {
         let combined = Mp4Job {
             video: Path::new("/w/c.mp4"),
             audio: None,
             audio_in_video: true,
+            video_handling: VideoHandling::Copy,
             audio_to_aac: false,
             trim: None,
             subtitles: &[],

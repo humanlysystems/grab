@@ -134,10 +134,10 @@ A run proceeds in this order. Each phase can end the run with the exit code show
 ### 4.1 Video stream selection (mp4)
 
 1. **Size** of a video stream = `min(width, height)` after display rotation. Streams with unknown width or height are not considered.
-2. Only streams whose codec is H.264, HEVC, AV1 or VP9 are considered (all can be copied into MP4).
+2. Only streams whose codec is H.264, HEVC, AV1 or VP9 are considered.
 3. **Target size:** `best` → the largest available size. A number → the largest available size ≤ that number; if every available size is larger, the smallest available size.
 4. Among streams of the target size, pick by, in order: codec H.264 > HEVC > AV1 > VP9; SDR before HDR; higher frame rate; higher bitrate; then the lexicographically smallest engine stream ID. An unknown value ranks after every known value.
-5. The video stream is **never re-encoded**.
+5. **Playable everywhere:** after the transfer, the video's codec is read from the downloaded file. H.264 is copied unchanged. HEVC is copied and tagged `hvc1`, the tag QuickTime and iOS need to play it. Any other codec (VP9, AV1, or one the file does not name) is converted to H.264 (`libx264`, CRF 20, preset `veryfast`, 8-bit 4:2:0), so the MP4 opens in QuickTime, Finder and iOS previews, and the Windows Media Player and Photos apps. The conversion keeps the selected size and frame rate; it takes extra time and loses a little quality.
 6. **Audio stream:** the original-language track if the site marks one, else the site's default track, else any; then higher bitrate; then smallest stream ID. If the selected audio is not AAC, it is converted to AAC at 192 kbps.
 7. A source with video but no audio is saved as silent MP4. No audio is invented.
 
@@ -257,7 +257,7 @@ Item rules (phase 5):
 Accuracy:
 
 - **mp3:** decoded audio is cut to exactly `[START, END)`.
-- **mp4:** video is not re-encoded, so cuts happen at points where the video can start decoding. `START` moves back to the nearest such point at or before it; `END` moves forward to the nearest such point at or after it, or to the end of the item. There is no fixed limit on how far a cut moves. Audio and subtitles follow the moved bounds. The actual bounds are reported (human output and the `done` event's `trim` field).
+- **mp4:** cuts happen at points where the downloaded video can start decoding, whether its video is copied or converted (§4.1 rule 5). `START` moves back to the nearest such point at or before it; `END` moves forward to the nearest such point at or after it, or to the end of the item. There is no fixed limit on how far a cut moves. Audio and subtitles follow the moved bounds. The actual bounds are reported (human output and the `done` event's `trim` field).
 
 ### 6.2 Subtitles
 
@@ -556,7 +556,7 @@ Command-line flag > config file > built-in default. Repeated flags follow §2 ru
 
 `--doctor` and `--update-engine` cannot be combined with sources or with options from §4–§8 (usage error `<flag> cannot be used with sources or download options`).
 
-`--doctor` checks: each engine part (§1.2) is found and reports a supported version; ffmpeg provides the MP3 encoder, AAC encoder, `loudnorm` filter, `mov_text` subtitle encoder and MP4 muxer; config parses and validates; both download directories exist or can be created and are writable; terms status. Exit: 2 if the config is invalid; otherwise 3 if any engine check fails; otherwise 0 (warnings allowed).
+`--doctor` checks: each engine part (§1.2) is found and reports a supported version; ffmpeg provides the MP3 encoder, AAC encoder, H.264 encoder (`libx264`), `loudnorm` filter, `mov_text` subtitle encoder and MP4 muxer; config parses and validates; both download directories exist or can be created and are writable; terms status. Exit: 2 if the config is invalid; otherwise 3 if any engine check fails; otherwise 0 (warnings allowed).
 
 ### 11.2 Engine lookup and preflight
 

@@ -16,9 +16,9 @@ use crate::library::{self, LibraryEntry, TrimRecord};
 use crate::media::{FailureCode, ItemFailure};
 use crate::paths::{install, write_failure};
 use crate::process::{
-    Bounds, Ffmpeg, LoudnessMeasurement, Mp3Job, Mp4Job, Tags, cover_arguments, keyframe_bounds,
-    keyframe_probe_arguments, loudness_measure_arguments, mp3_arguments, mp4_arguments,
-    parse_keyframes,
+    Bounds, Ffmpeg, LoudnessMeasurement, Mp3Job, Mp4Job, Tags, VideoHandling, cover_arguments,
+    keyframe_bounds, keyframe_probe_arguments, loudness_measure_arguments, mp3_arguments,
+    mp4_arguments, parse_keyframes, video_codec_probe_arguments,
 };
 use crate::recipe::OutputRecipe;
 use crate::resolve::ResolvedItem;
@@ -431,6 +431,7 @@ fn make_mp4(
                 .map(|(_, path)| (tag.clone(), path.clone()))
         })
         .collect();
+    let video_codec = context.ffmpeg.probe(&video_codec_probe_arguments(video))?;
     converting(context, job.id, ConvertStep::Merge);
     if !subtitles.is_empty() {
         converting(context, job.id, ConvertStep::Subs);
@@ -439,6 +440,7 @@ fn make_mp4(
         video,
         audio: audio.map(PathBuf::as_path),
         audio_in_video: job.audio_in_video,
+        video_handling: VideoHandling::for_codec(&video_codec),
         audio_to_aac: job.audio_to_aac,
         trim,
         subtitles: &subtitles,

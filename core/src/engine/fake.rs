@@ -4,8 +4,8 @@
 //! Beyond version checks the scripts do just enough to drive a run: yt-dlp
 //! prints `fake-info/<last URL segment>.json` for `-J` (or fails like a
 //! private video when there is none) and writes one small file per
-//! requested stream; ffmpeg writes its output file; ffprobe lists one key
-//! frame.
+//! requested stream; ffmpeg writes its output file; ffprobe names the video
+//! codec as H.264 and lists one key frame.
 
 use std::fs;
 use std::io;
@@ -110,7 +110,7 @@ const FFMPEG_OUTPUT: &str = r#"  *) for last; do :; done
 
 fn ffprobe_script(version: &str) -> String {
     format!(
-        "#!/bin/sh\ncase \"$*\" in\n  *-version*) echo '{version}' ;;\n  *) echo '0.000000,K__' ;;\nesac\n"
+        "#!/bin/sh\ncase \"$*\" in\n  *-version*) echo '{version}' ;;\n  *codec_name*) echo 'h264' ;;\n  *) echo '0.000000,K__' ;;\nesac\n"
     )
 }
 
