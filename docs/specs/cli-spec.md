@@ -357,7 +357,7 @@ Collection items use the collection template (§5.2), so by default they are sav
 
 All human-readable output goes to **stderr**. stdout is used only by `--json`.
 
-**Live mode** is on when stderr is a terminal that supports cursor control. Otherwise output is line mode, with no cursor-control sequences.
+**Live mode** is on when stderr is a terminal that supports cursor control. On Windows, grab first turns on escape-code handling (virtual-terminal processing) for stderr's console; a console that refuses it gets line mode. A dumb terminal (`TERM=dumb`) gets line mode too. Line mode writes no cursor-control or colour sequences.
 
 | Output | Live mode | Line mode | `--quiet` |
 |---|---|---|---|

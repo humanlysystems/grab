@@ -3,6 +3,7 @@
 
 mod app;
 mod args;
+mod console;
 mod json;
 mod render;
 
@@ -20,11 +21,12 @@ fn main() -> ExitCode {
     let stderr = io::stderr();
     let stdin_is_terminal = stdin.is_terminal();
     let stderr_is_terminal = stderr.is_terminal();
-    // A dumb terminal cannot move the cursor, so it gets line mode.
-    // Deferred: Windows consoles without virtual-terminal processing would
-    // show raw escape codes; enabling that mode needs a Windows-only call.
-    let stderr_is_live =
-        stderr_is_terminal && env::var_os("TERM").is_none_or(|term| term != "dumb");
+    // A dumb terminal, or a Windows console that refuses escape codes, cannot
+    // move the cursor, so it gets line mode. Evaluated last because on Windows
+    // it switches the console into escape-code mode.
+    let stderr_is_live = stderr_is_terminal
+        && env::var_os("TERM").is_none_or(|term| term != "dumb")
+        && console::stderr_accepts_escape_codes();
     let no_color_env = env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
     let cancel = CancelFlag::new();
     watch_for_interrupts(&cancel);

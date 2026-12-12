@@ -18,6 +18,11 @@ ctrlc = { version = "3", features = ["termination"] }
 grabbr = { path = "../core", version = "0.0.3" }
 terminal_size = "0.4"
 
+# Turns on escape-code handling in Windows consoles (src/console.rs). The same
+# major version ctrlc and terminal_size already pull in, so nothing new builds.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
+
 [dev-dependencies]
 assert_cmd = "2"
 grabbr = { path = "../core", features = ["test-support"] }
