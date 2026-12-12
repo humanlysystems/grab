@@ -260,10 +260,11 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use super::{
-        ALLOWED_VARIABLES, OutputStream, ProbeError, StreamingError, isolated_command, run_probe,
-        run_streaming, yt_dlp_command,
-    };
+    use super::{ALLOWED_VARIABLES, ProbeError, isolated_command, run_probe, yt_dlp_command};
+    // The streaming tests run /bin/sh, so they and their imports are Unix-only.
+    #[cfg(unix)]
+    use super::{OutputStream, StreamingError, run_streaming};
+    #[cfg(unix)]
     use crate::cancel::CancelFlag;
 
     fn fake_env(name: &str) -> Option<OsString> {

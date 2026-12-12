@@ -24,6 +24,8 @@ fn grab(home: &Path) -> Command {
 }
 
 /// The data directory's `engine/` folder for a test home (spec §10.1).
+/// Only the fake-engine tests use it, and those run shell scripts, so Unix only.
+#[cfg(unix)]
 fn engine_dir(home: &Path) -> std::path::PathBuf {
     let data_dir = if cfg!(target_os = "macos") {
         home.join("Library/Application Support/grab")
