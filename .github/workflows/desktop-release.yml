@@ -15,10 +15,15 @@ permissions:
   contents: write
 
 jobs:
+  # Nothing is built or uploaded unless every platform's tests pass.
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   # One job makes the draft so the parallel builds upload to a single
   # release. GitHub lets several drafts share a tag name, so creating it
   # from every build job left one empty draft per job.
   draft:
+    needs: tests
     runs-on: ubuntu-latest
     steps:
       - name: Create the draft release
