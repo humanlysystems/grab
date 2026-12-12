@@ -1,5 +1,6 @@
 //! Finding engine parts: the data directory's `engine/` folder first, then
-//! `PATH` (spec §11.2).
+//! `PATH` (spec §11.2). Inside `engine/` a part may have more than one
+//! layout; see [`EnginePart::bundled_paths`].
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -18,9 +19,14 @@ pub fn locate(
     engine_dir: Option<&Path>,
     path_var: Option<&OsStr>,
 ) -> Option<PathBuf> {
-    let bundled = engine_dir.map(|directory| directory.join(part.file_name()));
-    if let Some(bundled) = bundled.filter(|path| is_executable_file(path)) {
-        return Some(bundled);
+    let bundled = engine_dir.and_then(|directory| {
+        part.bundled_paths()
+            .iter()
+            .map(|relative| directory.join(relative))
+            .find(|candidate| is_executable_file(candidate))
+    });
+    if bundled.is_some() {
+        return bundled;
     }
     std::env::split_paths(path_var?)
         .filter(|directory| !directory.as_os_str().is_empty())
@@ -85,6 +91,24 @@ mod tests {
             Some(&path_var(&[&on_path])),
         );
         assert_eq!(found, Some(bundle.join(name)));
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn yt_dlp_folder_build_wins_over_the_single_file() {
+        let root = tempfile::tempdir().unwrap();
+        let bundle = root.path().join("engine");
+        fs::create_dir_all(bundle.join(crate::engine::YT_DLP_MACOS_FOLDER)).unwrap();
+        executable(&bundle.join("yt-dlp"));
+        assert_eq!(
+            locate(EnginePart::YtDlp, Some(&bundle), None),
+            Some(bundle.join("yt-dlp"))
+        );
+        executable(&bundle.join(crate::engine::YT_DLP_MACOS_EXECUTABLE));
+        assert_eq!(
+            locate(EnginePart::YtDlp, Some(&bundle), None),
+            Some(bundle.join(crate::engine::YT_DLP_MACOS_EXECUTABLE))
+        );
     }
 
     #[test]

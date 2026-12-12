@@ -17,6 +17,8 @@ pub const YT_DLP_PUBLIC_KEY: &str = include_str!("../../keys/yt-dlp-public.key")
 pub const SUMS_ASSET: &str = "SHA2-256SUMS";
 /// Detached OpenPGP signature of [`SUMS_ASSET`].
 pub const SIGNATURE_ASSET: &str = "SHA2-256SUMS.sig";
+/// yt-dlp's macOS folder build: `yt-dlp_macos` and `_internal/`, zipped.
+pub const MACOS_FOLDER_ASSET: &str = "yt-dlp_macos.zip";
 
 #[derive(Debug, Error)]
 pub enum UpdateError {
@@ -81,9 +83,12 @@ pub trait ReleaseSource {
 /// The standalone yt-dlp asset for an OS and CPU, as named in
 /// `std::env::consts`. `musl` picks the musl build on Linux. `None` when
 /// yt-dlp publishes no standalone build for the pair.
+///
+/// macOS gets the folder build, a zip: the single-file build takes about 20
+/// seconds to start on every run there (see [`super::EnginePart::bundled_paths`]).
 pub fn asset_name(os: &str, arch: &str, musl: bool) -> Option<&'static str> {
     Some(match (os, arch, musl) {
-        ("macos", "x86_64" | "aarch64", _) => "yt-dlp_macos",
+        ("macos", "x86_64" | "aarch64", _) => MACOS_FOLDER_ASSET,
         ("windows", "x86_64", _) => "yt-dlp.exe",
         ("windows", "x86", _) => "yt-dlp_x86.exe",
         ("windows", "aarch64", _) => "yt-dlp_arm64.exe",
@@ -251,8 +256,8 @@ mod tests {
     #[test]
     fn asset_table_matches_yt_dlp_release_names() {
         let cases = [
-            (("macos", "aarch64", false), Some("yt-dlp_macos")),
-            (("macos", "x86_64", false), Some("yt-dlp_macos")),
+            (("macos", "aarch64", false), Some("yt-dlp_macos.zip")),
+            (("macos", "x86_64", false), Some("yt-dlp_macos.zip")),
             (("windows", "x86_64", false), Some("yt-dlp.exe")),
             (("windows", "x86", false), Some("yt-dlp_x86.exe")),
             (("windows", "aarch64", false), Some("yt-dlp_arm64.exe")),

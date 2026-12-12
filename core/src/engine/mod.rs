@@ -14,6 +14,13 @@ pub mod locate;
 pub mod update;
 pub mod version;
 
+/// Folder inside `engine/` holding yt-dlp's macOS folder build: the
+/// official `yt-dlp_macos.zip` unpacked, an executable next to `_internal/`.
+pub const YT_DLP_MACOS_FOLDER: &str = "yt-dlp_macos";
+
+/// The folder build's executable, relative to `engine/`.
+pub const YT_DLP_MACOS_EXECUTABLE: &str = "yt-dlp_macos/yt-dlp_macos";
+
 /// One program of the engine bundle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EnginePart {
@@ -39,6 +46,27 @@ impl EnginePart {
             Self::Ffmpeg => "ffmpeg",
             Self::Ffprobe => "ffprobe",
             Self::Deno => "deno",
+        }
+    }
+
+    /// Paths inside the `engine/` folder where this part may be installed,
+    /// tried in order (spec §11.2).
+    pub const fn bundled_paths(self) -> &'static [&'static str] {
+        match self {
+            // The folder build first: the single-file build unpacks its Python
+            // libraries into a new temporary folder on every run, and macOS
+            // scans each of them before loading it, which takes about 20
+            // seconds per run. The single file stays accepted for engine
+            // folders set up before the folder build.
+            Self::YtDlp if cfg!(target_os = "macos") => &[YT_DLP_MACOS_EXECUTABLE, "yt-dlp"],
+            Self::YtDlp if cfg!(windows) => &["yt-dlp.exe"],
+            Self::Ffmpeg if cfg!(windows) => &["ffmpeg.exe"],
+            Self::Ffprobe if cfg!(windows) => &["ffprobe.exe"],
+            Self::Deno if cfg!(windows) => &["deno.exe"],
+            Self::YtDlp => &["yt-dlp"],
+            Self::Ffmpeg => &["ffmpeg"],
+            Self::Ffprobe => &["ffprobe"],
+            Self::Deno => &["deno"],
         }
     }
 
