@@ -1,10 +1,12 @@
 //! Inspecting the engine bundle: where each part is, which version it
 //! reports and what ffmpeg can do; then the phase 3 preflight (spec §11.2).
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, SystemTime};
 
 use thiserror::Error;
 
@@ -16,6 +18,12 @@ use super::version::{Support, Version, minimum, parse_version, support};
 
 /// Longest a single probe (`--version`, an ffmpeg listing) may run.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Longest yt-dlp's version probe may run. The first run of a newly
+/// installed yt-dlp is slow: macOS scans each of its libraries once, which
+/// took 20 to 30 seconds in tests, and a single-file build also unpacks
+/// itself first.
+pub(super) const YT_DLP_PROBE_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Why a part cannot be used.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,15 +189,74 @@ pub(super) fn version_arguments(part: EnginePart) -> &'static [&'static str] {
     }
 }
 
+/// A program's identity on disk: a replaced or updated file differs in at
+/// least one of these.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FileStamp {
+    length: u64,
+    modified: Option<SystemTime>,
+}
+
+impl FileStamp {
+    fn of(path: &Path) -> Option<Self> {
+        let metadata = path.metadata().ok()?;
+        Some(Self {
+            length: metadata.len(),
+            modified: metadata.modified().ok(),
+        })
+    }
+}
+
+type VersionCache = HashMap<PathBuf, (FileStamp, Result<Version, PartProblem>)>;
+
+/// Versions already probed in this process. The desktop app checks the
+/// engine before every link and every grab; running each program again each
+/// time cost seconds (yt-dlp takes longest), although the answer only
+/// changes when the file does.
+fn version_cache() -> &'static Mutex<VersionCache> {
+    static CACHE: OnceLock<Mutex<VersionCache>> = OnceLock::new();
+    CACHE.get_or_init(Mutex::default)
+}
+
+/// The version of the program at `path`, from the cache when the file is
+/// unchanged since it was last probed.
 fn probe_version(
     part: EnginePart,
     path: &Path,
     read_env: impl Fn(&str) -> Option<OsString>,
 ) -> Result<Version, PartProblem> {
+    let stamp = FileStamp::of(path);
+    let cached = stamp.as_ref().and_then(|stamp| {
+        let cache = version_cache().lock().ok()?;
+        let (cached_stamp, result) = cache.get(path)?;
+        (cached_stamp == stamp).then(|| result.clone())
+    });
+    if let Some(result) = cached {
+        return result;
+    }
+    let result = run_version_probe(part, path, read_env);
+    // A program that did not run (killed, timed out, busy disk) may run next
+    // time, so only answers that came from its own output are kept.
+    let keep = !matches!(result, Err(PartProblem::DoesNotRun(_)));
+    if let (true, Some(stamp), Ok(mut cache)) = (keep, stamp, version_cache().lock()) {
+        cache.insert(path.to_path_buf(), (stamp, result.clone()));
+    }
+    result
+}
+
+fn run_version_probe(
+    part: EnginePart,
+    path: &Path,
+    read_env: impl Fn(&str) -> Option<OsString>,
+) -> Result<Version, PartProblem> {
+    let timeout = match part {
+        EnginePart::YtDlp => YT_DLP_PROBE_TIMEOUT,
+        EnginePart::Ffmpeg | EnginePart::Ffprobe | EnginePart::Deno => PROBE_TIMEOUT,
+    };
     let mut command = isolated_command(path, read_env);
     command.args(version_arguments(part));
-    let output = run_probe(command, PROBE_TIMEOUT)
-        .map_err(|error| PartProblem::DoesNotRun(error.to_string()))?;
+    let output =
+        run_probe(command, timeout).map_err(|error| PartProblem::DoesNotRun(error.to_string()))?;
     let version = parse_version(part, &output.stdout).ok_or(PartProblem::NoVersionLine)?;
     match support(part, &version) {
         Support::TooOld => Err(PartProblem::TooOld { found: version }),
@@ -333,5 +400,30 @@ mod tests {
             Some(bin.path().join("ffprobe").as_path())
         );
         assert!(Path::new(&report.part(EnginePart::Ffprobe).path.clone().unwrap()).exists());
+    }
+
+    #[test]
+    fn a_version_is_probed_again_only_after_the_file_changes() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let program = root.path().join("deno");
+        let runs = root.path().join("runs");
+        let write_program = |version: &str| {
+            let text = format!(
+                "#!/bin/sh\necho run >> '{}'\necho deno {version}\n",
+                runs.display()
+            );
+            std::fs::write(&program, text).unwrap();
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let run_count = || std::fs::read_to_string(&runs).map_or(0, |text| text.lines().count());
+        write_program("2.5.0");
+        let probe = || super::probe_version(EnginePart::Deno, &program, no_path);
+        assert_eq!(probe().unwrap().to_string(), "2.5.0");
+        assert_eq!(probe().unwrap().to_string(), "2.5.0");
+        assert_eq!(run_count(), 1);
+        write_program("2.6.10");
+        assert_eq!(probe().unwrap().to_string(), "2.6.10");
+        assert_eq!(run_count(), 2);
     }
 }
