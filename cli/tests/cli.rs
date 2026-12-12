@@ -42,6 +42,9 @@ fn home_with_config(contents: &str) -> (TempDir, std::path::PathBuf) {
 }
 
 const URL: &str = "https://www.youtube.com/watch?v=aQ7f-k2Lw0c";
+/// The CLI's own version, read from Cargo.toml so a version bump never breaks
+/// the `--version` tests.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[test]
 fn version_prints_and_exits_0() {
@@ -50,7 +53,7 @@ fn version_prints_and_exits_0() {
         .arg("--version")
         .assert()
         .code(0)
-        .stdout(predicate::str::starts_with("grab 0.0.1"));
+        .stdout(predicate::str::starts_with(format!("grab {VERSION}")));
 }
 
 #[test]
@@ -223,7 +226,9 @@ fn version_shows_missing_engine_parts() {
         .arg("--version")
         .assert()
         .code(0)
-        .stdout("grab 0.0.1 · yt-dlp not found · ffmpeg not found · deno not found\n");
+        .stdout(format!(
+            "grab {VERSION} · yt-dlp not found · ffmpeg not found · deno not found\n"
+        ));
 }
 
 #[test]
@@ -300,7 +305,9 @@ mod with_fake_engine {
             .arg("--version")
             .assert()
             .code(0)
-            .stdout("grab 0.0.1 · yt-dlp 2026.12.06 · ffmpeg 7.1 · deno 2.3.1\n");
+            .stdout(format!(
+                "grab {VERSION} · yt-dlp 2026.12.06 · ffmpeg 7.1 · deno 2.3.1\n"
+            ));
     }
 
     #[test]
