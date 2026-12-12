@@ -1,6 +1,6 @@
 [package]
 name = "grab"
-version = "0.0.2"
+version = "0.0.3"
 description = "grab: download videos and audio as MP4 or MP3"
 publish = false
 edition.workspace = true
