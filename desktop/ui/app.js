@@ -13,6 +13,11 @@ let settings = {};
 let prefs = { watch_clipboard: true, one_click: false, menu_bar: true, theme: 'system' };
 /** Format the Grab screen has picked; `null` falls back to the default format. */
 let footFormatShown = null;
+/**
+ * yt-dlp's version for the footer: `undefined` while the engine check runs,
+ * `null` when yt-dlp is missing or broken.
+ */
+let ytDlpVersion;
 
 const context = {
   current: () => current,
@@ -58,6 +63,15 @@ async function reloadInfo() {
   prefs = info.prefs ?? prefs;
   renderFoot();
   setDefaults(settings, info);
+  // Not awaited: the first run of a newly installed yt-dlp can take half a
+  // minute, and nothing on screen waits for its version.
+  reloadEngineVersion();
+}
+
+async function reloadEngineVersion() {
+  const parts = await invoke('engine_status').catch(() => []);
+  ytDlpVersion = parts.find((part) => part.name === 'yt-dlp')?.version ?? null;
+  renderFoot();
 }
 
 /** Folder, disk bar and engine version, as in the mocks' sidebar. */
@@ -72,8 +86,13 @@ function renderFoot() {
     bar,
     info.free_bytes != null ? `${size(info.free_bytes)} free · ` : '',
     // The mocks show year and month only: `yt-dlp 2026.11`.
-    h('code', { title: info.yt_dlp ?? '' }, info.yt_dlp ? `yt-dlp ${info.yt_dlp.split('.').slice(0, 2).join('.')}` : 'yt-dlp missing'),
+    h('code', { title: ytDlpVersion ?? '' }, ytDlpFootText()),
   );
+}
+
+function ytDlpFootText() {
+  if (ytDlpVersion === undefined) return 'yt-dlp …';
+  return ytDlpVersion ? `yt-dlp ${ytDlpVersion.split('.').slice(0, 2).join('.')}` : 'yt-dlp missing';
 }
 
 // ---------- usage disclaimer (mock 07) ----------

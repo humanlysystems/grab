@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "engine/yt-dlp_macos/": "engine/yt-dlp_macos/"
+    }
+  }
+}

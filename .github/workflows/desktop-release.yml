@@ -42,14 +42,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # macOS gets yt-dlp's folder build: the single-file build unpacks its
+          # libraries on every run, and macOS scans each of them each time,
+          # which made every start take about 20 seconds.
           - os: macos-15
             target: aarch64-apple-darwin
-            ytdlp: yt-dlp_macos
+            ytdlp: yt-dlp_macos.zip
             ffmpeg: macos/arm64
+            tauri_args: --config tauri.release.macos.conf.json
           - os: macos-15-intel
             target: x86_64-apple-darwin
-            ytdlp: yt-dlp_macos
+            ytdlp: yt-dlp_macos.zip
             ffmpeg: macos/amd64
+            tauri_args: --config tauri.release.macos.conf.json
           # Windows ships only through the Microsoft Store, so these jobs skip
           # the .msi and NSIS installers and build the bare exe for the MSIX.
           - os: windows-latest
@@ -57,13 +62,13 @@ jobs:
             ytdlp: yt-dlp.exe
             ffmpeg: win64
             exe: .exe
-            bundles: --no-bundle
+            tauri_args: --no-bundle
           - os: windows-11-arm
             target: aarch64-pc-windows-msvc
             ytdlp: yt-dlp_arm64.exe
             ffmpeg: winarm64
             exe: .exe
-            bundles: --no-bundle
+            tauri_args: --no-bundle
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             ytdlp: yt-dlp_linux
@@ -92,16 +97,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
-      # yt-dlp: the official release binary, checked against the release's own
-      # SHA2-256SUMS file.
+      # yt-dlp: the official release asset, checked against the release's own
+      # SHA2-256SUMS file. The macOS folder build is unpacked into
+      # engine/yt-dlp_macos/ with the zip's hash beside it, which is how
+      # `--update-engine` tells it is already the latest (spec §11.3).
       - name: Fetch yt-dlp
         run: |
           mkdir -p "$ENGINE" work
+          asset=${{ matrix.ytdlp }}
           base=https://github.com/yt-dlp/yt-dlp/releases/latest/download
-          curl -fsSL -o "work/${{ matrix.ytdlp }}" "$base/${{ matrix.ytdlp }}"
+          curl -fsSL -o "work/$asset" "$base/$asset"
           curl -fsSL -o work/SHA2-256SUMS "$base/SHA2-256SUMS"
-          (cd work && grep " ${{ matrix.ytdlp }}\$" SHA2-256SUMS | sha256sum -c -)
-          cp "work/${{ matrix.ytdlp }}" "$ENGINE/yt-dlp$EXE"
+          (cd work && grep " $asset\$" SHA2-256SUMS | sha256sum -c -)
+          if [ "$asset" = yt-dlp_macos.zip ]; then
+            ditto -x -k "work/$asset" "$ENGINE/yt-dlp_macos"
+            sha256sum "work/$asset" | cut -d' ' -f1 | tr -d '\n' > "$ENGINE/yt-dlp_macos/.source-sha256"
+          else
+            cp "work/$asset" "$ENGINE/yt-dlp$EXE"
+          fi
 
       # deno: official release archive, checked against its .sha256sum file.
       - name: Fetch deno
@@ -157,13 +170,16 @@ jobs:
             bash .github/scripts/extract-zip.sh "work/$part.zip" "$ENGINE"
           done
 
+      # Files only: the yt-dlp folder build keeps the modes from its zip.
       - name: Mark engine executable
         if: runner.os != 'Windows'
-        run: chmod +x "$ENGINE"/*
+        run: find "$ENGINE" -maxdepth 1 -type f -exec chmod +x {} +
 
       - name: Check engine runs
         run: |
-          "$ENGINE/yt-dlp$EXE" --version
+          ytdlp="$ENGINE/yt-dlp$EXE"
+          [ -d "$ENGINE/yt-dlp_macos" ] && ytdlp="$ENGINE/yt-dlp_macos/yt-dlp_macos"
+          "$ytdlp" --version
           "$ENGINE/ffmpeg$EXE" -version | head -1
           "$ENGINE/deno$EXE" --version | head -1
 
@@ -172,7 +188,7 @@ jobs:
 
       - name: Build
         working-directory: desktop
-        run: cargo tauri build --target ${{ matrix.target }} --config tauri.release.conf.json ${{ matrix.bundles }}
+        run: cargo tauri build --target ${{ matrix.target }} --config tauri.release.conf.json ${{ matrix.tauri_args }}
 
       # Without a Developer ID signature and notarization, macOS refuses to
       # open the downloaded app.

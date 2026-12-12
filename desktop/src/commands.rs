@@ -63,6 +63,9 @@ async fn blocking<T: Send + 'static>(
 
 // ---------- start-up ----------
 
+/// What the window needs before it can draw. It runs no engine program: the
+/// footer's yt-dlp version comes from `engine_status` once that answers,
+/// because a newly installed yt-dlp can take half a minute to first run.
 #[derive(Serialize)]
 pub struct AppInfo {
     terms_needed: bool,
@@ -71,7 +74,6 @@ pub struct AppInfo {
     audio_dir: String,
     free_bytes: Option<u64>,
     total_bytes: Option<u64>,
-    yt_dlp: Option<String>,
     prefs: Prefs,
     settings_error: Option<String>,
 }
@@ -98,7 +100,6 @@ pub async fn app_info(state: State<'_, AppState>) -> CommandResult<AppInfo> {
             .clone()
             .unwrap_or_else(|| locations.default_audio_dir.clone());
         let space = disk_space(&video_dir);
-        let report = inspect(Some(&locations.data_dir), env_var);
         Ok(AppInfo {
             terms_needed: !terms::is_accepted(values.terms_accepted_version)
                 || values.usage_reminder_every_launch,
@@ -107,12 +108,6 @@ pub async fn app_info(state: State<'_, AppState>) -> CommandResult<AppInfo> {
             audio_dir: display_path(&audio_dir, &locations.home),
             free_bytes: space.map(|(free, _)| free),
             total_bytes: space.map(|(_, total)| total),
-            yt_dlp: report
-                .part(EnginePart::YtDlp)
-                .version
-                .as_ref()
-                .ok()
-                .map(ToString::to_string),
             prefs,
             settings_error,
         })
