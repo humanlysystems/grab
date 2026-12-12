@@ -1,6 +1,7 @@
 //! End-to-end checks of phases 1–3 (spec §3.5) through the real binary.
 //! Every test points HOME at a temporary directory so the user's real
-//! config is never read or written.
+//! config is never read or written. On Windows HOME does not move the default
+//! folders, so no test there writes to the default config location.
 
 use std::fs;
 use std::path::Path;
@@ -185,7 +186,11 @@ fn accept_terms_alone_records_acceptance_and_exits_0() {
     assert!(text.contains("# mine") && text.contains("terms_accepted_version = 1"));
 }
 
+// Windows finds the default config through the Known Folder API, which ignores
+// HOME, so on Windows this test would write the real user's config and change
+// what every later test reads.
 #[test]
+#[cfg(unix)]
 fn default_config_location_is_used_without_flag() {
     let home = tempfile::tempdir().unwrap();
     grab(home.path()).arg("--accept-terms").assert().code(0);
