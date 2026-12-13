@@ -3,7 +3,7 @@
 //! (spec §10.1). Parts already there are kept: they may be newer, for
 //! example after an engine update.
 //!
-//! A part is a file, or on macOS yt-dlp's folder build, a folder. A folder
+//! A part is a file, or for yt-dlp's folder build, a folder. A folder
 //! is copied under a temporary name and renamed into place, so a copy cut
 //! short by a quit never looks like an installed part.
 
@@ -97,12 +97,12 @@ mod tests {
         let shipped = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();
         let engine_dir = data.path().join("engine");
-        let folder = shipped.path().join("yt-dlp_macos");
+        let folder = shipped.path().join("yt-dlp-folder");
         fs::create_dir_all(folder.join("_internal/nested")).unwrap();
         fs::write(folder.join("yt-dlp_macos"), "program").unwrap();
         fs::write(folder.join("_internal/nested/library"), "library").unwrap();
         assert_eq!(install_missing(shipped.path(), &engine_dir).unwrap(), 1);
-        let installed = engine_dir.join("yt-dlp_macos");
+        let installed = engine_dir.join("yt-dlp-folder");
         assert_eq!(
             fs::read_to_string(installed.join("_internal/nested/library")).unwrap(),
             "library"
@@ -112,7 +112,7 @@ mod tests {
             .unwrap()
             .map(|entry| entry.unwrap().file_name())
             .collect();
-        assert_eq!(names, ["yt-dlp_macos"]);
+        assert_eq!(names, ["yt-dlp-folder"]);
         // An installed folder is kept, as files are.
         fs::write(installed.join("yt-dlp_macos"), "updated").unwrap();
         assert_eq!(install_missing(shipped.path(), &engine_dir).unwrap(), 0);

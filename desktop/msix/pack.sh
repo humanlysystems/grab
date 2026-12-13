@@ -36,6 +36,8 @@ layout=$(mktemp -d)
 cp "$root/target/$target/release/grab-desktop.exe" "$layout/grab.exe"
 mkdir "$layout/engine"
 cp "$engine"/*.exe "$layout/engine/"
+# yt-dlp's folder build, as a folder (spec §1.2).
+cp -r "$engine/yt-dlp-folder" "$layout/engine/"
 cp -r "$here/Assets" "$layout/Assets"
 sed -e "s/@VERSION@/$version/" -e "s/@ARCH@/$arch/" "$here/AppxManifest.xml" > "$layout/AppxManifest.xml"
 

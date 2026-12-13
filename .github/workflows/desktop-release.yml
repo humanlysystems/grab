@@ -42,40 +42,45 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # macOS gets yt-dlp's folder build: the single-file build unpacks its
-          # libraries on every run, and macOS scans each of them each time,
-          # which made every start take about 20 seconds.
+          # Every system gets yt-dlp's folder build (spec §1.2): the single-file
+          # build unpacks its libraries on every run and virus scanners check
+          # each of them each time, which made every start on macOS take about
+          # 20 seconds. `ytdlp_exe` is the executable inside the zip.
           - os: macos-15
             target: aarch64-apple-darwin
             ytdlp: yt-dlp_macos.zip
+            ytdlp_exe: yt-dlp_macos
             ffmpeg: macos/arm64
-            tauri_args: --config tauri.release.macos.conf.json
           - os: macos-15-intel
             target: x86_64-apple-darwin
             ytdlp: yt-dlp_macos.zip
+            ytdlp_exe: yt-dlp_macos
             ffmpeg: macos/amd64
-            tauri_args: --config tauri.release.macos.conf.json
           # Windows ships only through the Microsoft Store, so these jobs skip
           # the .msi and NSIS installers and build the bare exe for the MSIX.
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            ytdlp: yt-dlp.exe
+            ytdlp: yt-dlp_win.zip
+            ytdlp_exe: yt-dlp.exe
             ffmpeg: win64
             exe: .exe
             tauri_args: --no-bundle
           - os: windows-11-arm
             target: aarch64-pc-windows-msvc
-            ytdlp: yt-dlp_arm64.exe
+            ytdlp: yt-dlp_win_arm64.zip
+            ytdlp_exe: yt-dlp_arm64.exe
             ffmpeg: winarm64
             exe: .exe
             tauri_args: --no-bundle
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
-            ytdlp: yt-dlp_linux
+            ytdlp: yt-dlp_linux.zip
+            ytdlp_exe: yt-dlp_linux
             ffmpeg: linux64
           - os: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
-            ytdlp: yt-dlp_linux_aarch64
+            ytdlp: yt-dlp_linux_aarch64.zip
+            ytdlp_exe: yt-dlp_linux_aarch64
             ffmpeg: linuxarm64
     runs-on: ${{ matrix.os }}
     defaults:
@@ -84,6 +89,7 @@ jobs:
     env:
       ENGINE: desktop/engine
       EXE: ${{ matrix.exe }}
+      YTDLP: desktop/engine/yt-dlp-folder/${{ matrix.ytdlp_exe }}
     steps:
       - uses: actions/checkout@v4
 
@@ -97,10 +103,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
-      # yt-dlp: the official release asset, checked against the release's own
-      # SHA2-256SUMS file. The macOS folder build is unpacked into
-      # engine/yt-dlp_macos/ with the zip's hash beside it, which is how
-      # `--update-engine` tells it is already the latest (spec §11.3).
+      # yt-dlp: the official folder build, checked against the release's own
+      # SHA2-256SUMS file and unpacked into engine/yt-dlp-folder/ with the
+      # zip's hash beside it, which is how `--update-engine` tells it is
+      # already the latest (spec §11.3).
       - name: Fetch yt-dlp
         run: |
           mkdir -p "$ENGINE" work
@@ -109,12 +115,8 @@ jobs:
           curl -fsSL -o "work/$asset" "$base/$asset"
           curl -fsSL -o work/SHA2-256SUMS "$base/SHA2-256SUMS"
           (cd work && grep " $asset\$" SHA2-256SUMS | sha256sum -c -)
-          if [ "$asset" = yt-dlp_macos.zip ]; then
-            ditto -x -k "work/$asset" "$ENGINE/yt-dlp_macos"
-            sha256sum "work/$asset" | cut -d' ' -f1 | tr -d '\n' > "$ENGINE/yt-dlp_macos/.source-sha256"
-          else
-            cp "work/$asset" "$ENGINE/yt-dlp$EXE"
-          fi
+          bash .github/scripts/extract-zip.sh "work/$asset" "$ENGINE/yt-dlp-folder"
+          sha256sum "work/$asset" | cut -d' ' -f1 | tr -d '\n' > "$ENGINE/yt-dlp-folder/.source-sha256"
 
       # deno: official release archive, checked against its .sha256sum file.
       - name: Fetch deno
@@ -170,16 +172,17 @@ jobs:
             bash .github/scripts/extract-zip.sh "work/$part.zip" "$ENGINE"
           done
 
-      # Files only: the yt-dlp folder build keeps the modes from its zip.
+      # The top-level files, and yt-dlp's executable in case its zip lost the
+      # mode; the rest of the folder build keeps the modes from its zip.
       - name: Mark engine executable
         if: runner.os != 'Windows'
-        run: find "$ENGINE" -maxdepth 1 -type f -exec chmod +x {} +
+        run: |
+          find "$ENGINE" -maxdepth 1 -type f -exec chmod +x {} +
+          chmod +x "$YTDLP"
 
       - name: Check engine runs
         run: |
-          ytdlp="$ENGINE/yt-dlp$EXE"
-          [ -d "$ENGINE/yt-dlp_macos" ] && ytdlp="$ENGINE/yt-dlp_macos/yt-dlp_macos"
-          "$ytdlp" --version
+          "$YTDLP" --version
           "$ENGINE/ffmpeg$EXE" -version | head -1
           "$ENGINE/deno$EXE" --version | head -1
 

@@ -33,7 +33,7 @@ hdiutil attach "$writable" -nobrowse -noautoopen -mountpoint "$mount" -quiet
 trap 'hdiutil detach "$mount" -quiet 2> /dev/null || true' EXIT
 
 app=$(find "$mount" -maxdepth 1 -name '*.app' | head -1)
-ytdlp_folder=$app/Contents/Resources/engine/yt-dlp_macos
+ytdlp_folder=$app/Contents/Resources/engine/yt-dlp-folder
 ytdlp=$ytdlp_folder/yt-dlp_macos
 if [ -z "$app" ] || [ ! -f "$ytdlp" ]; then
   echo "No app with a bundled yt-dlp folder build in $dmg." >&2
