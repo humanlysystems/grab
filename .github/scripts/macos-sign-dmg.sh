@@ -43,6 +43,19 @@ fi
 
 sign=(codesign --force --options runtime --timestamp -s "$MACOS_SIGNING_IDENTITY")
 
+# yt-dlp's zip stores Python.framework's top-level links as copies, and
+# Apple's notary service rejects a framework whose top-level binary is a
+# copy. Nothing loads those copies (yt-dlp loads _internal/Python), so they
+# become the standard links again. The app copies the folder into its data
+# folder without links, which yt-dlp also runs with.
+framework=$ytdlp_folder/_internal/Python.framework
+if [ -f "$framework/Python" ] && [ ! -L "$framework/Python" ]; then
+  rm "$framework/Python"
+  ln -s Versions/Current/Python "$framework/Python"
+  rm -rf "$framework/Resources"
+  ln -s Versions/Current/Resources "$framework/Resources"
+fi
+
 # Signs one Mach-O file in place. codesign refuses a binary that sits at the
 # top of a .framework folder ("bundle format is ambiguous"), and the folder
 # build has one, so each binary is signed as a copy outside the folder and
