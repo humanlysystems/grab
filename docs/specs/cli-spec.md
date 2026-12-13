@@ -40,7 +40,7 @@ Every behaviour in this spec is implemented in the core. The CLI parses argument
   | ffprobe | stream inspection |
   | Deno | JavaScript runtime that yt-dlp needs for full YouTube support |
 
-- Users never need Python installed. The standalone yt-dlp build bundles its own runtime. On macOS it is the folder build (`yt-dlp_macos.zip`, unpacked into `engine/yt-dlp_macos/`): the single-file build unpacks its libraries into a new temporary folder on every run, and macOS scans each of them before loading it, which makes every start take about 20 seconds. Other systems use the single-file build.
+- Users never need Python installed. The standalone yt-dlp build bundles its own runtime. grab uses yt-dlp's folder build on every system (the release zip for the system, such as `yt-dlp_linux.zip`, unpacked into `engine/yt-dlp-folder/`): the single-file build unpacks its libraries into a new temporary folder on every run, and virus scanners check each of them before they load, which made every start on macOS take about 20 seconds.
 - No flag, config key or output field exposes yt-dlp or ffmpeg options. The engine can be replaced without changing this contract.
 - **Isolation:** yt-dlp's own user and system config files and its external plugins must not affect grab. grab disables their discovery and sets every engine option this contract depends on explicitly. Engine subprocesses do not inherit proxy, cookie or engine-override environment variables; they receive only the variables needed to locate executables and run on the OS.
 
@@ -560,7 +560,7 @@ Command-line flag > config file > built-in default. Repeated flags follow §2 ru
 
 ### 11.2 Engine lookup and preflight
 
-- For each engine part: the binary in the data directory's `engine/` folder is used if present, otherwise the one on `PATH`. On macOS, yt-dlp is looked for at `engine/yt-dlp_macos/yt-dlp_macos` first, then at `engine/yt-dlp`.
+- For each engine part: the binary in the data directory's `engine/` folder is used if present, otherwise the one on `PATH`. yt-dlp is looked for in `engine/yt-dlp-folder/` first (the executable named as in the zip, such as `yt-dlp_linux` or `yt-dlp.exe`), then as the single file `engine/yt-dlp` (`yt-dlp.exe` on Windows).
 - A part's reported version is remembered for as long as its file keeps the same size and modification time, so repeated checks in one process do not run it again.
 - Preflight (phase 3) checks that every part needed by the effective options is found, runs, and has the capabilities listed under `--doctor` that those options need. Failure: exit 3 with `grab: <part> <problem>. Run grab --doctor.`
 - After preflight passes, any engine failure while working on an item is an item failure (exit 1), not exit 3.
@@ -568,10 +568,10 @@ Command-line flag > config file > built-in default. Repeated flags follow §2 ru
 ### 11.3 `--update-engine`
 
 - Updates **yt-dlp only**. ffmpeg, ffprobe and Deno are updated with grab releases.
-- Picks the newest stable (non-prerelease) release from the official yt-dlp GitHub repository and its standalone asset for this OS and CPU architecture (on Linux, the asset for the C library grab runs with; on macOS, `yt-dlp_macos.zip`).
+- Picks the newest stable (non-prerelease) release from the official yt-dlp GitHub repository and its folder-build zip for this OS and CPU architecture (on Linux, the zip for the C library grab runs with): `yt-dlp_macos.zip`, `yt-dlp_win.zip`, `yt-dlp_win_x86.zip`, `yt-dlp_win_arm64.zip`, `yt-dlp_linux.zip`, `yt-dlp_linux_aarch64.zip`, `yt-dlp_musllinux.zip` or `yt-dlp_musllinux_aarch64.zip`.
 - Downloads the asset, the release's `SHA2-256SUMS` and its signature `SHA2-256SUMS.sig` from that same release. Verifies the signature with the yt-dlp public key shipped inside grab, then the asset's hash against the verified sums. A missing or invalid signature or hash fails the update.
-- "Already latest" means the installed binary's SHA-256 equals the hash listed in the newest release's verified sums. For the macOS folder build, the zip's SHA-256 is kept in `engine/yt-dlp_macos/.source-sha256` and compared instead.
-- Only one update runs at a time (data-directory lock). The new binary replaces the old one atomically, and only after it runs and reports the expected version. The macOS folder build is unpacked next to the old folder, checked there, and swapped in with two renames; if the second fails, the old folder is put back. Once it is in place, a single-file `engine/yt-dlp` is removed.
+- "Already latest" means the SHA-256 of the zip the installed folder came from, kept in `engine/yt-dlp-folder/.source-sha256`, equals the hash listed in the newest release's verified sums.
+- Only one update runs at a time (data-directory lock). The zip is unpacked next to the old folder; an entry whose path leads outside the folder fails the update. The new folder replaces the old one only after its executable runs and reports the expected version, by two renames; if the second fails, the old folder is put back. Once it is in place, a single-file `engine/yt-dlp` (`yt-dlp.exe` on Windows) is removed; on Windows a file that is running stays until a later update.
 - Exit 0 on success or already latest. Exit 3 on any failure; the previous binary is kept.
 - grab never updates the engine except through this flag.
 

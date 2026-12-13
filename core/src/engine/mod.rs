@@ -14,12 +14,13 @@ pub mod locate;
 pub mod update;
 pub mod version;
 
-/// Folder inside `engine/` holding yt-dlp's macOS folder build: the
-/// official `yt-dlp_macos.zip` unpacked, an executable next to `_internal/`.
-pub const YT_DLP_MACOS_FOLDER: &str = "yt-dlp_macos";
+use std::path::{Path, PathBuf};
 
-/// The folder build's executable, relative to `engine/`.
-pub const YT_DLP_MACOS_EXECUTABLE: &str = "yt-dlp_macos/yt-dlp_macos";
+/// Folder inside `engine/` holding yt-dlp's folder build for this machine
+/// ([`update::FolderBuild`]): the official zip unpacked, the executable next
+/// to `_internal/`. One name on every system, so the release builds and the
+/// installers need no per-platform paths.
+pub const YT_DLP_FOLDER: &str = "yt-dlp-folder";
 
 /// One program of the engine bundle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -49,25 +50,18 @@ impl EnginePart {
         }
     }
 
-    /// Paths inside the `engine/` folder where this part may be installed,
-    /// tried in order (spec §11.2).
-    pub const fn bundled_paths(self) -> &'static [&'static str] {
-        match self {
-            // The folder build first: the single-file build unpacks its Python
-            // libraries into a new temporary folder on every run, and macOS
-            // scans each of them before loading it, which takes about 20
-            // seconds per run. The single file stays accepted for engine
-            // folders set up before the folder build.
-            Self::YtDlp if cfg!(target_os = "macos") => &[YT_DLP_MACOS_EXECUTABLE, "yt-dlp"],
-            Self::YtDlp if cfg!(windows) => &["yt-dlp.exe"],
-            Self::Ffmpeg if cfg!(windows) => &["ffmpeg.exe"],
-            Self::Ffprobe if cfg!(windows) => &["ffprobe.exe"],
-            Self::Deno if cfg!(windows) => &["deno.exe"],
-            Self::YtDlp => &["yt-dlp"],
-            Self::Ffmpeg => &["ffmpeg"],
-            Self::Ffprobe => &["ffprobe"],
-            Self::Deno => &["deno"],
-        }
+    /// Paths inside `engine_dir` where this part may be installed, tried in
+    /// order (spec §11.2). yt-dlp's folder build comes first; the single file
+    /// stays accepted for engine folders set up before grab used the folder
+    /// build.
+    pub fn bundled_paths(self, engine_dir: &Path) -> impl Iterator<Item = PathBuf> {
+        let folder_build = (self == Self::YtDlp)
+            .then(update::current_folder_build)
+            .flatten()
+            .map(|build| yt_dlp_folder_executable(engine_dir, build));
+        folder_build
+            .into_iter()
+            .chain(std::iter::once(engine_dir.join(self.file_name())))
     }
 
     /// Executable file name on this OS.
@@ -80,6 +74,11 @@ impl EnginePart {
             (part, false) => part.name(),
         }
     }
+}
+
+/// Path of the folder build's executable inside `engine_dir`.
+pub fn yt_dlp_folder_executable(engine_dir: &Path, build: update::FolderBuild) -> PathBuf {
+    engine_dir.join(YT_DLP_FOLDER).join(build.executable)
 }
 
 #[cfg(test)]

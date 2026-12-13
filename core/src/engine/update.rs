@@ -17,8 +17,6 @@ pub const YT_DLP_PUBLIC_KEY: &str = include_str!("../../keys/yt-dlp-public.key")
 pub const SUMS_ASSET: &str = "SHA2-256SUMS";
 /// Detached OpenPGP signature of [`SUMS_ASSET`].
 pub const SIGNATURE_ASSET: &str = "SHA2-256SUMS.sig";
-/// yt-dlp's macOS folder build: `yt-dlp_macos` and `_internal/`, zipped.
-pub const MACOS_FOLDER_ASSET: &str = "yt-dlp_macos.zip";
 
 #[derive(Debug, Error)]
 pub enum UpdateError {
@@ -80,30 +78,43 @@ pub trait ReleaseSource {
     fn download(&self, url: &str) -> Result<Vec<u8>, UpdateError>;
 }
 
-/// The standalone yt-dlp asset for an OS and CPU, as named in
-/// `std::env::consts`. `musl` picks the musl build on Linux. `None` when
-/// yt-dlp publishes no standalone build for the pair.
+/// One of yt-dlp's folder builds: the zip published with every release, and
+/// the executable at its top level, next to `_internal/`.
 ///
-/// macOS gets the folder build, a zip: the single-file build takes about 20
-/// seconds to start on every run there (see [`super::EnginePart::bundled_paths`]).
-pub fn asset_name(os: &str, arch: &str, musl: bool) -> Option<&'static str> {
-    Some(match (os, arch, musl) {
-        ("macos", "x86_64" | "aarch64", _) => MACOS_FOLDER_ASSET,
-        ("windows", "x86_64", _) => "yt-dlp.exe",
-        ("windows", "x86", _) => "yt-dlp_x86.exe",
-        ("windows", "aarch64", _) => "yt-dlp_arm64.exe",
-        ("linux", "x86_64", false) => "yt-dlp_linux",
-        ("linux", "aarch64", false) => "yt-dlp_linux_aarch64",
-        ("linux", "x86_64", true) => "yt-dlp_musllinux",
-        ("linux", "aarch64", true) => "yt-dlp_musllinux_aarch64",
-        _ => return None,
-    })
+/// grab uses the folder builds, not the single files: a single file unpacks
+/// its Python libraries into a new temporary folder on every run, and virus
+/// scanners check each of them before they load. On macOS that made every
+/// start take about 20 seconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FolderBuild {
+    /// Release asset name, such as `yt-dlp_linux.zip`.
+    pub asset: &'static str,
+    /// The executable's file name inside the zip, such as `yt-dlp_linux`.
+    pub executable: &'static str,
 }
 
-/// The asset for the machine and C library grab itself runs with.
-pub fn current_asset_name() -> Option<&'static str> {
+/// The folder build for an OS and CPU, as named in `std::env::consts`.
+/// `musl` picks the musl build on Linux. `None` when yt-dlp publishes no
+/// build for the pair.
+pub fn folder_build(os: &str, arch: &str, musl: bool) -> Option<FolderBuild> {
+    let (asset, executable) = match (os, arch, musl) {
+        ("macos", "x86_64" | "aarch64", _) => ("yt-dlp_macos.zip", "yt-dlp_macos"),
+        ("windows", "x86_64", _) => ("yt-dlp_win.zip", "yt-dlp.exe"),
+        ("windows", "x86", _) => ("yt-dlp_win_x86.zip", "yt-dlp_x86.exe"),
+        ("windows", "aarch64", _) => ("yt-dlp_win_arm64.zip", "yt-dlp_arm64.exe"),
+        ("linux", "x86_64", false) => ("yt-dlp_linux.zip", "yt-dlp_linux"),
+        ("linux", "aarch64", false) => ("yt-dlp_linux_aarch64.zip", "yt-dlp_linux_aarch64"),
+        ("linux", "x86_64", true) => ("yt-dlp_musllinux.zip", "yt-dlp_musllinux"),
+        ("linux", "aarch64", true) => ("yt-dlp_musllinux_aarch64.zip", "yt-dlp_musllinux_aarch64"),
+        _ => return None,
+    };
+    Some(FolderBuild { asset, executable })
+}
+
+/// The folder build for the machine and C library grab itself runs with.
+pub fn current_folder_build() -> Option<FolderBuild> {
     use std::env::consts::{ARCH, OS};
-    asset_name(OS, ARCH, cfg!(target_env = "musl"))
+    folder_build(OS, ARCH, cfg!(target_env = "musl"))
 }
 
 /// `(hash, file name)` pairs of a `sha256sum`-style list, borrowed from
@@ -249,27 +260,57 @@ mod tests {
 
     use super::test_key::TestKey;
     use super::{
-        UpdateError, YT_DLP_PUBLIC_KEY, asset_name, parse_sums, sha256_hex, sum_for,
+        UpdateError, YT_DLP_PUBLIC_KEY, folder_build, parse_sums, sha256_hex, sum_for,
         verify_signature,
     };
 
+    /// Names as published in yt-dlp's releases; each executable name is the
+    /// one inside its zip.
     #[test]
-    fn asset_table_matches_yt_dlp_release_names() {
+    fn folder_build_table_matches_yt_dlp_release_names() {
         let cases = [
-            (("macos", "aarch64", false), Some("yt-dlp_macos.zip")),
-            (("macos", "x86_64", false), Some("yt-dlp_macos.zip")),
-            (("windows", "x86_64", false), Some("yt-dlp.exe")),
-            (("windows", "x86", false), Some("yt-dlp_x86.exe")),
-            (("windows", "aarch64", false), Some("yt-dlp_arm64.exe")),
-            (("linux", "x86_64", false), Some("yt-dlp_linux")),
-            (("linux", "aarch64", false), Some("yt-dlp_linux_aarch64")),
-            (("linux", "x86_64", true), Some("yt-dlp_musllinux")),
-            (("linux", "aarch64", true), Some("yt-dlp_musllinux_aarch64")),
+            (
+                ("macos", "aarch64", false),
+                Some(("yt-dlp_macos.zip", "yt-dlp_macos")),
+            ),
+            (
+                ("macos", "x86_64", false),
+                Some(("yt-dlp_macos.zip", "yt-dlp_macos")),
+            ),
+            (
+                ("windows", "x86_64", false),
+                Some(("yt-dlp_win.zip", "yt-dlp.exe")),
+            ),
+            (
+                ("windows", "x86", false),
+                Some(("yt-dlp_win_x86.zip", "yt-dlp_x86.exe")),
+            ),
+            (
+                ("windows", "aarch64", false),
+                Some(("yt-dlp_win_arm64.zip", "yt-dlp_arm64.exe")),
+            ),
+            (
+                ("linux", "x86_64", false),
+                Some(("yt-dlp_linux.zip", "yt-dlp_linux")),
+            ),
+            (
+                ("linux", "aarch64", false),
+                Some(("yt-dlp_linux_aarch64.zip", "yt-dlp_linux_aarch64")),
+            ),
+            (
+                ("linux", "x86_64", true),
+                Some(("yt-dlp_musllinux.zip", "yt-dlp_musllinux")),
+            ),
+            (
+                ("linux", "aarch64", true),
+                Some(("yt-dlp_musllinux_aarch64.zip", "yt-dlp_musllinux_aarch64")),
+            ),
             (("linux", "riscv64", false), None),
             (("freebsd", "x86_64", false), None),
         ];
         for ((os, arch, musl), expected) in cases {
-            assert_eq!(asset_name(os, arch, musl), expected, "{os} {arch} {musl}");
+            let found = folder_build(os, arch, musl).map(|build| (build.asset, build.executable));
+            assert_eq!(found, expected, "{os} {arch} {musl}");
         }
     }
 

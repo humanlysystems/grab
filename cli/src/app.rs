@@ -15,7 +15,7 @@ use grabbr::engine::doctor::{CheckStatus, DoctorReport};
 use grabbr::engine::github::GithubReleases;
 use grabbr::engine::install::{UpdateOutcome, UpdateRequest, update_yt_dlp};
 use grabbr::engine::locate::engine_dir;
-use grabbr::engine::update::{UpdateError, YT_DLP_PUBLIC_KEY, current_asset_name};
+use grabbr::engine::update::{UpdateError, YT_DLP_PUBLIC_KEY, current_folder_build};
 use grabbr::events::EventSink;
 use grabbr::exit::ExitStatus;
 use grabbr::extract::ytdlp::YtDlp;
@@ -299,11 +299,11 @@ fn run_update_engine(locations: &Locations, io: &mut Io<'_>) -> Result<ExitStatu
         status: ExitStatus::Engine,
         message: format!("could not update yt-dlp: {error}"),
     };
-    let asset = current_asset_name().ok_or_else(|| engine_failure(UpdateError::NoBuild))?;
+    let build = current_folder_build().ok_or_else(|| engine_failure(UpdateError::NoBuild))?;
     let engine_dir = engine_dir(&locations.data_dir);
     let request = UpdateRequest {
         engine_dir: &engine_dir,
-        asset,
+        build,
         public_key: YT_DLP_PUBLIC_KEY,
     };
     match update_yt_dlp(&GithubReleases::new(), &request, env_var).map_err(engine_failure)? {

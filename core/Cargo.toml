@@ -26,6 +26,9 @@ toml = "1"
 toml_edit = "0.25"
 ureq = "3"
 url = "2"
+# Unpacks yt-dlp's folder builds on every system (spec §11.3). Deflate only:
+# yt-dlp's zips use nothing else.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
 rand = "0.8"

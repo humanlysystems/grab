@@ -20,9 +20,7 @@ pub fn locate(
     path_var: Option<&OsStr>,
 ) -> Option<PathBuf> {
     let bundled = engine_dir.and_then(|directory| {
-        part.bundled_paths()
-            .iter()
-            .map(|relative| directory.join(relative))
+        part.bundled_paths(directory)
             .find(|candidate| is_executable_file(candidate))
     });
     if bundled.is_some() {
@@ -94,20 +92,22 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
     fn yt_dlp_folder_build_wins_over_the_single_file() {
         let root = tempfile::tempdir().unwrap();
         let bundle = root.path().join("engine");
-        fs::create_dir_all(bundle.join(crate::engine::YT_DLP_MACOS_FOLDER)).unwrap();
-        executable(&bundle.join("yt-dlp"));
+        fs::create_dir_all(bundle.join(crate::engine::YT_DLP_FOLDER)).unwrap();
+        let single_file = bundle.join(EnginePart::YtDlp.file_name());
+        executable(&single_file);
         assert_eq!(
             locate(EnginePart::YtDlp, Some(&bundle), None),
-            Some(bundle.join("yt-dlp"))
+            Some(single_file)
         );
-        executable(&bundle.join(crate::engine::YT_DLP_MACOS_EXECUTABLE));
+        let build = crate::engine::update::current_folder_build().unwrap();
+        let folder_executable = crate::engine::yt_dlp_folder_executable(&bundle, build);
+        executable(&folder_executable);
         assert_eq!(
             locate(EnginePart::YtDlp, Some(&bundle), None),
-            Some(bundle.join(crate::engine::YT_DLP_MACOS_EXECUTABLE))
+            Some(folder_executable)
         );
     }
 

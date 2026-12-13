@@ -13,7 +13,7 @@ use grabbr::engine::check::inspect;
 use grabbr::engine::github::GithubReleases;
 use grabbr::engine::install::{UpdateOutcome, UpdateRequest, update_yt_dlp};
 use grabbr::engine::locate::engine_dir;
-use grabbr::engine::update::{YT_DLP_PUBLIC_KEY, current_asset_name};
+use grabbr::engine::update::{YT_DLP_PUBLIC_KEY, current_folder_build};
 use grabbr::events::{Event, ResolvedEvent};
 use grabbr::extract::ytdlp::YtDlp;
 use grabbr::format::{Format, VideoQuality};
@@ -856,11 +856,11 @@ pub async fn engine_status(state: State<'_, AppState>) -> CommandResult<Vec<Engi
 pub async fn update_engine(state: State<'_, AppState>) -> CommandResult<String> {
     let data_dir = state.locations.data_dir.clone();
     blocking(move || {
-        let asset = current_asset_name().ok_or("no yt-dlp build for this machine")?;
+        let build = current_folder_build().ok_or("no yt-dlp build for this machine")?;
         let engine_dir = engine_dir(&data_dir);
         let request = UpdateRequest {
             engine_dir: &engine_dir,
-            asset,
+            build,
             public_key: YT_DLP_PUBLIC_KEY,
         };
         match update_yt_dlp(&GithubReleases::new(), &request, env_var).map_err(text)? {
