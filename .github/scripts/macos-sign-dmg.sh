@@ -10,27 +10,28 @@
 # entitlements, sign the app around them, then compress the image again. This
 # keeps the window layout Tauri gave the dmg.
 #
-# Needs MACOS_SIGNING_IDENTITY (from macos-signing-setup.sh) and what
-# macos-notarize.sh needs.
+# See macos-common.sh for the identity and notary profile it uses.
 set -euo pipefail
 
 dmg=$1
 entitlements=$2
-: "${MACOS_SIGNING_IDENTITY:?run macos-signing-setup.sh first}"
 scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-work=$RUNNER_TEMP/dmg-signing
+# shellcheck source=macos-common.sh
+source "$scripts/macos-common.sh"
+work=$SIGNING_WORK
 writable=$work/writable.dmg
 mount=$work/mount
 signed=$work/signed.dmg
-mkdir -p "$work" "$mount"
-rm -f "$writable" "$signed"
+mkdir -p "$mount"
 
 hdiutil convert "$dmg" -format UDRW -o "$writable" -quiet
 # Signatures add a little to every binary; 64 MB of room (131072 sectors) is plenty.
 sectors=$(hdiutil resize -limits "$writable" | awk 'NR == 1 { print $2 }')
 hdiutil resize -sectors $((sectors + 131072)) "$writable"
 hdiutil attach "$writable" -nobrowse -noautoopen -mountpoint "$mount" -quiet
-trap 'hdiutil detach "$mount" -quiet 2> /dev/null || true' EXIT
+# Detaches the image as well as removing the work folder if a step fails.
+# shellcheck disable=SC2064 # the paths are fixed now, on purpose
+trap "hdiutil detach '$mount' -quiet 2> /dev/null || true; rm -rf '$work'" EXIT
 
 app=$(find "$mount" -maxdepth 1 -name '*.app' | head -1)
 ytdlp_folder=$app/Contents/Resources/engine/yt-dlp-folder
@@ -73,11 +74,11 @@ done < <(find "$ytdlp_folder" -path '*.framework/Versions/*' -maxdepth 4 -type d
 codesign --verify --deep --strict "$app"
 
 hdiutil detach "$mount" -quiet
-trap - EXIT
+# shellcheck disable=SC2064
+trap "rm -rf '$work'" EXIT
 hdiutil convert "$writable" -format UDZO -o "$signed" -quiet
 codesign --timestamp -s "$MACOS_SIGNING_IDENTITY" "$signed"
 bash "$scripts/macos-notarize.sh" "$signed"
 xcrun stapler staple "$signed"
 spctl -a -t open --context context:primary-signature -v "$signed"
 mv -f "$signed" "$dmg"
-rm -f "$writable"

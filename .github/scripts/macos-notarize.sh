@@ -4,24 +4,20 @@
 #
 #   macos-notarize.sh <file>
 #
-# Needs APPLE_API_KEY_PATH (from macos-signing-setup.sh) and the repository
-# secrets APPLE_API_KEY_ID and APPLE_API_ISSUER_ID in the environment.
+# Uses the notarytool keychain profile NOTARY_PROFILE (default v1ops-notary),
+# saved in this Mac's keychain.
 set -euo pipefail
 
 file=$1
-: "${APPLE_API_KEY_PATH:?run macos-signing-setup.sh first}"
-: "${APPLE_API_KEY_ID:?repository secret APPLE_API_KEY_ID is not set}"
-: "${APPLE_API_ISSUER_ID:?repository secret APPLE_API_ISSUER_ID is not set}"
-
-credentials=(--key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID")
+profile=${NOTARY_PROFILE:-v1ops-notary}
 
 # notarytool can exit 0 for a rejected submission, so the status decides.
-result=$(xcrun notarytool submit "$file" "${credentials[@]}" --wait --output-format json)
+result=$(xcrun notarytool submit "$file" --keychain-profile "$profile" --wait --output-format json)
 status=$(printf '%s' "$result" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("status", ""))')
 submission=$(printf '%s' "$result" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("id", ""))')
 echo "Notarization of $(basename "$file"): $status ($submission)"
 
 if [ "$status" != "Accepted" ]; then
-  [ -n "$submission" ] && xcrun notarytool log "$submission" "${credentials[@]}" || true
+  [ -n "$submission" ] && xcrun notarytool log "$submission" --keychain-profile "$profile" || true
   exit 1
 fi
