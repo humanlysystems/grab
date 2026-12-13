@@ -1,8 +1,7 @@
 {
   "bundle": {
     "resources": {
-      "engine/*": "engine/",
-      "engine/yt-dlp-folder/": "engine/yt-dlp-folder/"
+      "engine/*": "engine/"
     }
   }
 }

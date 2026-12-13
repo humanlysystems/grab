@@ -40,7 +40,7 @@ Every behaviour in this spec is implemented in the core. The CLI parses argument
   | ffprobe | stream inspection |
   | Deno | JavaScript runtime that yt-dlp needs for full YouTube support |
 
-- Users never need Python installed. The standalone yt-dlp build bundles its own runtime. grab uses yt-dlp's folder build on every system (the release zip for the system, such as `yt-dlp_linux.zip`, unpacked into `engine/yt-dlp-folder/`): the single-file build unpacks its libraries into a new temporary folder on every run, and virus scanners check each of them before they load, which made every start on macOS take about 20 seconds.
+- Users never need Python installed. The standalone yt-dlp build bundles its own runtime. grab uses yt-dlp's folder build on every system (the release zip for the system, such as `yt-dlp_linux.zip`, unpacked into `engine/yt-dlp-folder/`): the single-file build unpacks its libraries into a new temporary folder on every run, and virus scanners check each of them before they load, which made every start on macOS take about 20 seconds. The Linux desktop packages carry the zip itself, because the AppImage tool fails on the folder build's own libraries, and the app unpacks it into `engine/yt-dlp-folder/` on first launch.
 - No flag, config key or output field exposes yt-dlp or ffmpeg options. The engine can be replaced without changing this contract.
 - **Isolation:** yt-dlp's own user and system config files and its external plugins must not affect grab. grab disables their discovery and sets every engine option this contract depends on explicitly. Engine subprocesses do not inherit proxy, cookie or engine-override environment variables; they receive only the variables needed to locate executables and run on the OS.
 

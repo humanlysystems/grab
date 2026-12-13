@@ -52,11 +52,13 @@ jobs:
             ytdlp: yt-dlp_macos.zip
             ytdlp_exe: yt-dlp_macos
             ffmpeg: macos/arm64
+            tauri_args: --config tauri.release.macos.conf.json
           - os: macos-15-intel
             target: x86_64-apple-darwin
             ytdlp: yt-dlp_macos.zip
             ytdlp_exe: yt-dlp_macos
             ffmpeg: macos/amd64
+            tauri_args: --config tauri.release.macos.conf.json
           # Windows ships only through the Microsoft Store, so these jobs skip
           # the .msi and NSIS installers and build the bare exe for the MSIX.
           - os: windows-latest
@@ -186,6 +188,16 @@ jobs:
           "$YTDLP" --version
           "$ENGINE/ffmpeg$EXE" -version | head -1
           "$ENGINE/deno$EXE" --version | head -1
+
+      # The AppImage tool checks every library it packs and fails on the
+      # folder build's own Python libraries, which Ubuntu does not have, so
+      # the Linux packages carry yt-dlp's zip as it was released and the app
+      # unpacks it on first launch (desktop/src/bundle.rs).
+      - name: Ship yt-dlp zipped (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cp "work/${{ matrix.ytdlp }}" "$ENGINE/yt-dlp-folder.zip"
+          rm -rf "$ENGINE/yt-dlp-folder"
 
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
