@@ -268,7 +268,8 @@ mod tests {
     #[test]
     fn overlong_paths_fail() {
         let name = rendered("{title}");
-        let deep: PathBuf = std::iter::repeat_n("d".repeat(200), 40).collect();
+        // About 40 000 bytes: longer than the limit of every system, Windows included.
+        let deep: PathBuf = std::iter::repeat_n("d".repeat(200), 200).collect();
         let error = choose_path(&deep, &name, false, &mut |_| Occupant::Nothing).unwrap_err();
         assert_eq!(error.code, FailureCode::PathTooLong);
     }
@@ -281,6 +282,9 @@ mod tests {
         let final_path = directory.path().join("YouTube/Sets/01 – a.mp4");
         install(&finished, directory.path(), &final_path, false).unwrap();
         assert_eq!(fs::read(&final_path).unwrap(), b"media");
+        // Moved on Unix. Windows copies it (see `same_file_system`), and the
+        // work file left behind goes with its work folder.
+        #[cfg(unix)]
         assert!(!finished.exists());
     }
 

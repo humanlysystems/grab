@@ -382,18 +382,27 @@ mod tests {
         );
     }
 
+    /// The installed folder is set up by hand rather than by a first update:
+    /// taking the update lock a second time in one test can find it still
+    /// held by a process another test thread is starting, which inherits the
+    /// open lock file until it runs its program.
     #[test]
     fn the_same_release_is_already_latest_without_downloading_it() {
         let key = TestKey::generate();
         let data = tempfile::tempdir().unwrap();
-        let engine_dir = data.path().join("engine");
-        let source = FakeSource::honest(&key, folder_zip(TAG, &[]));
-        run(&source, &key, &engine_dir).unwrap();
+        let engine_dir = engine_with_old_folder(data.path());
+        let zip = folder_zip(TAG, &[]);
+        fs::write(
+            engine_dir.join(YT_DLP_FOLDER).join(FOLDER_SOURCE_HASH_FILE),
+            sha256_hex(&zip),
+        )
+        .unwrap();
+        let source = FakeSource::honest(&key, zip);
         assert_eq!(
             run(&source, &key, &engine_dir).unwrap(),
             UpdateOutcome::AlreadyLatest(TAG.to_owned())
         );
-        assert_eq!(source.zip_downloads.get(), 1);
+        assert_eq!(source.zip_downloads.get(), 0);
     }
 
     #[test]

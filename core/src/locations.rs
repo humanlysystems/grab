@@ -109,7 +109,10 @@ mod tests {
         );
     }
 
+    /// Unix only: "/cfg" is not an absolute path on Windows, and the XDG
+    /// variables are read only on Linux and the BSDs.
     #[test]
+    #[cfg(unix)]
     fn xdg_values_used_when_absolute_ignored_when_empty_or_relative() {
         let locations = xdg_locations(PathBuf::from("/home/ana"), |name| match name {
             "XDG_CONFIG_HOME" => Some("/cfg".into()),
